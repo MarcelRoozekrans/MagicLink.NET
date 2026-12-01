@@ -106,16 +106,15 @@ in the PostgreSQL store. A hosted service that runs at start does it; register i
 migrations have run first:
 
 ```csharp
+using Npgsql;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
+using static OpenIddict.Abstractions.OpenIddictExceptions;
 
 public sealed class ClientRegistration(IServiceProvider services) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await using var scope = services.CreateAsyncScope();
-        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
-
         var client = new OpenIddictApplicationDescriptor
         {
             ClientId = "wiki",
@@ -132,6 +131,31 @@ public sealed class ClientRegistration(IServiceProvider services) : IHostedServi
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         };
 
+        // Several instances may start together. The one that loses the race gets a ConcurrencyException on the update
+        // or a unique violation on the insert, reads the client again, and finds it already registered.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await RegisterAsync(client, cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (attempt < 3 && IsLostRace(exception))
+            {
+            }
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private static bool IsLostRace(Exception exception) =>
+        exception is ConcurrencyException or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    private async Task RegisterAsync(OpenIddictApplicationDescriptor client, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
         var existing = await manager.FindByClientIdAsync(client.ClientId!, cancellationToken);
         if (existing is null)
         {
@@ -142,12 +166,13 @@ public sealed class ClientRegistration(IServiceProvider services) : IHostedServi
             await manager.UpdateAsync(existing, client, cancellationToken);
         }
     }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 builder.Services.AddHostedService<ClientRegistration>();
 ```
+
+The container image avoids the race in another way: it takes a PostgreSQL advisory lock around its registration, so
+only one instance registers at a time. Either works; retrying needs no extra connection.
 
 The permissions match what the container image gives a client from its settings:
 
