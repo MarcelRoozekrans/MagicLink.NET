@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.1...v0.2.2) (2026-12-01)
+
+
+### Features
+
+* publish the container image to GHCR on release ([77e585b](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/77e585ba1bbcdd2da515f1f4ec4b79292806c73d))
+
 ## [0.2.1](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.0...v0.2.1) (2026-12-01)
 
 
