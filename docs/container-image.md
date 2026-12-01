@@ -29,7 +29,9 @@ Each tag is one multi-platform image for linux/amd64 and linux/arm64, so Docker 
 builds; use `X.Y.Z` instead.
 
 Run it with its settings in an env file; see [Settings](#settings), and
-[Checking who may sign in](#checking-who-may-sign-in) for an example env file:
+[Checking who may sign in](#checking-who-may-sign-in) for an example env file. That example is enough for
+`check-sign-in`. The server also needs the two required SMTP settings, `MagicLink__Smtp__Host` and
+`MagicLink__Smtp__From`, and does not start without them:
 
 ```bash
 docker run -d --name magiclink -p 8080:8080 --env-file magiclink.env \

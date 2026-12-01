@@ -233,6 +233,11 @@ jobs:
     if: ${{ !cancelled() && needs.publish-image.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Reading which release is the latest and writing :latest happen under one lock, so a dispatch that republishes an
+    # older version cannot move :latest backwards past a newer release that wrote it in between.
+    concurrency:
+      group: image-latest
+      cancel-in-progress: false
     permissions:
       contents: read
       packages: write
