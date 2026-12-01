@@ -3,8 +3,9 @@ name: Release Please
 on:
   push:
     branches: [main]
-  # Republishes an existing release whose publish job failed, for example 0.1.1 after an expired NuGet key.
-  # It builds the tag's code but runs main's workflow file, which the NuGet trusted publishing policy names.
+  # Republishes an existing release whose publish failed, for example 0.1.1 after an expired NuGet key: the NuGet
+  # packages and the container image. It builds the tag's code but runs main's workflow file, which the NuGet trusted
+  # publishing policy names.
   workflow_dispatch:
     inputs:
       version:
@@ -13,7 +14,7 @@ on:
         required: true
 
 # The release-please job acts through the release bot App token, so GITHUB_TOKEN only reads:
-# the dropped-commit check lists open pull requests. The publish job sets its own permissions.
+# the dropped-commit check lists open pull requests. The publish and image jobs set their own permissions.
 permissions:
   contents: read
   pull-requests: read
@@ -112,10 +113,10 @@ jobs:
       # No test step: the tests need the PostgreSQL and SQL Server services of ci.yml, and the
       # release commit already passed CI there as the release pull request.
       - name: Build
-        run: dotnet build MagicLink.NET.slnx -c Release -p:Version=$VERSION
+        run: dotnet build MagicLink.NET.slnx -c Release -p:Version="$VERSION"
 
       - name: Pack
-        run: dotnet pack MagicLink.NET.slnx -c Release --no-build -p:Version=$VERSION -o nupkg
+        run: dotnet pack MagicLink.NET.slnx -c Release --no-build -p:Version="$VERSION" -o nupkg
 
       # Trusted publishing: nuget.org holds a policy for this repository and workflow file, and
       # NuGet/login swaps this job's OIDC token for a short-lived API key. NUGET_USER is the
@@ -141,3 +142,150 @@ jobs:
         with:
           solution: MagicLink.NET.slnx
           tag: ${{ env.TAG }}
+
+  # The container image, ghcr.io/marcelroozekrans/magiclink.net. Native AOT does not cross-compile between linux-x64 and
+  # linux-arm64, so each architecture is built from the release tag on a runner of its own, as in ci.yml, and pushed as
+  # <version>-<arch>. The image-manifest job then joins both into one multi-platform manifest.
+  #
+  # On a release run the image follows a successful NuGet publish, and a :<version> that already exists fails the run
+  # instead of being replaced. On a dispatch the image waits for the publish job to end but is republished whatever the
+  # NuGet push did, so a dispatch can resume a failed image publish, a failed NuGet push, or both, and may replace the
+  # image of that version.
+  # No NuGet credentials are used here: GITHUB_TOKEN with packages: write logs in to ghcr.io.
+  publish-image:
+    name: publish-image (${{ matrix.platform }})
+    needs: [release-please, publish]
+    if: ${{ !cancelled() && ((needs.release-please.outputs.release_created == 'true' && needs.publish.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-latest
+            arch: amd64
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/marcelroozekrans/magiclink.net
+      VERSION: ${{ needs.release-please.outputs.version || inputs.version }}
+      TAG: ${{ needs.release-please.outputs.tag_name || format('v{0}', inputs.version) }}
+    steps:
+      # The same qualified tag ref as the publish job, for the same reasons.
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Checked before anything is pushed, so a release run never replaces a published per-architecture image either.
+      # A denied read counts as absent: the package does not exist before the first release, and a token that may not
+      # read it cannot push to it. Any other error fails the run rather than risk an overwrite.
+      - name: Refuse to overwrite a published version
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1); then
+            echo "::error::$IMAGE:$VERSION already exists. A release run does not replace it; dispatch the workflow with version=$VERSION to republish." >&2
+            exit 1
+          fi
+          if ! grep -qiE 'not found|manifest unknown|name unknown|denied|403 Forbidden' <<<"$out"; then
+            echo "::error::Could not tell whether $IMAGE:$VERSION exists: $out" >&2
+            exit 1
+          fi
+          echo "$IMAGE:$VERSION does not exist yet."
+
+      # org.opencontainers.image.source links the GHCR package to this repository.
+      - name: Build the image
+        run: |
+          docker build -t "$IMAGE:$VERSION-${{ matrix.arch }}" \
+            --label org.opencontainers.image.source=https://github.com/MarcelRoozekrans/MagicLink.NET \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+            --label org.opencontainers.image.licenses=MIT \
+            --label org.opencontainers.image.title=MagicLink.NET \
+            --label org.opencontainers.image.description="A small identity provider that signs people in by email and speaks OpenID Connect." \
+            .
+          arch="$(docker image inspect -f '{{.Architecture}}' "$IMAGE:$VERSION-${{ matrix.arch }}")"
+          if [ "$arch" != "${{ matrix.arch }}" ]; then
+            echo "The image was built for $arch, not ${{ matrix.arch }}." >&2; exit 1
+          fi
+
+      - name: Push the per-architecture image
+        run: docker push "$IMAGE:$VERSION-${{ matrix.arch }}"
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+
+  # Joins the two per-architecture images into one manifest tagged :<version>, and :latest when this is the newest
+  # release. Runs only when both architectures were pushed.
+  image-manifest:
+    needs: [release-please, publish-image]
+    if: ${{ !cancelled() && needs.publish-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/marcelroozekrans/magiclink.net
+      VERSION: ${{ needs.release-please.outputs.version || inputs.version }}
+      TAG: ${{ needs.release-please.outputs.tag_name || format('v{0}', inputs.version) }}
+    steps:
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Checked again right before the tag is written; see the same step in publish-image.
+      - name: Refuse to overwrite a published version
+        if: ${{ github.event_name == 'push' }}
+        run: |
+          if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1); then
+            echo "::error::$IMAGE:$VERSION already exists. A release run does not replace it; dispatch the workflow with version=$VERSION to republish." >&2
+            exit 1
+          fi
+          if ! grep -qiE 'not found|manifest unknown|name unknown|denied|403 Forbidden' <<<"$out"; then
+            echo "::error::Could not tell whether $IMAGE:$VERSION exists: $out" >&2
+            exit 1
+          fi
+
+      # latest moves only for a version without a prerelease suffix that is also the repository's latest release, so
+      # a dispatch that republishes an older version leaves latest where it is.
+      - name: Create the multi-platform manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tags=(-t "$IMAGE:$VERSION")
+          latest_tag="$(gh release view --json tagName --jq .tagName)"
+          if [[ "$VERSION" != *-* && "$latest_tag" == "$TAG" ]]; then
+            tags+=(-t "$IMAGE:latest")
+          else
+            echo "$TAG is not the latest release, $latest_tag, or is a prerelease, so latest stays where it is."
+          fi
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+
+      - name: Check both platforms are in the manifest
+        run: |
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+          platforms="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' \
+            | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"')"
+          for platform in linux/amd64 linux/arm64; do
+            if ! grep -qx "$platform" <<<"$platforms"; then
+              echo "::error::$IMAGE:$VERSION has no $platform image." >&2; exit 1
+            fi
+          done
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io

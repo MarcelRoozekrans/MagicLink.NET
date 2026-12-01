@@ -6,7 +6,10 @@
 # It builds for the platform it runs on, linux/amd64 or linux/arm64. Native AOT does not cross-compile between them, so
 # each image is built on a machine of its own architecture; CI does that on GitHub's x64 and arm64 runners.
 #
-# Every setting comes from environment variables; see "Running it from the container image" in README.md.
+# Every setting comes from environment variables; see https://marcelroozekrans.github.io/MagicLink.NET/container-image.
+#
+# Releases publish it to ghcr.io/marcelroozekrans/magiclink.net, through the image jobs of
+# .github/workflows/release-please.yml.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble-aot AS build
 # Set by BuildKit to the architecture of the image being built.
