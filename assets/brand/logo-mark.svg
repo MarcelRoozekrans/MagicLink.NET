@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="MagicLink">
+  <!-- Variant V1, chain link at 45 degrees, J-hooks with square-cut ends. Filled, w 24.
+       Frame: u along (1,-1)/sqrt2, v along (1,1)/sqrt2, origin (128,128);
+       x = 128 + (u + v)/sqrt2, y = 128 + (v - u)/sqrt2.
+       Target max(1.25 x 24, 32) + 0.03 x 24 = 32.72. Equal-pitch rule s = (2c + w)/4 gives
+       every gap c - w/2; c >= 44.72, rounded up to the grid: c 48, h 72, s 30, gap 36.
+       Seed: hook A = half-ring centred (-k,-s), outer r 72, inner r 48, plus one wall
+       v 18 ... 42 running to u = +k, where its square-cut end sits centred on hook B's
+       cap centre (corner 12 from it, so the gap to B's inner arc is 48 - 12 = 36).
+       Hook B = hook A point-reflected through (128,128).
+       Fit at 45 degrees: the cap extreme is 128 - (k + s)/sqrt2 - 72 >= 16, so k <= 26.57.
+       The outer wall of the w 16 version is dropped: its tip lands on 55.88 for every k,
+       0.12 from a permitted value, which precedence rule 3 cannot accept. k = 25 is the
+       largest k <= 26.57 at which no painted vertex sits within 0.5 of a multiple of 8.
+       Rule for the ends: every free end is square-cut perpendicular to its stroke, four
+       ends in all, two per hook. Half-turn arcs are split in two. -->
+  <!-- OPTICAL: every vertex of both hooks · 45 degree rotation baked into path data · (u,v) → (128 + (u+v)/√2, 128 + (v−u)/√2) -->
+  <!-- OPTICAL: cap centres (89.11, 124.46) and (166.89, 131.54), x extremes 17.11 and 238.89 · fit k = 25 below the 26.57 limit · 128 ± (k + s)/√2 = 128 ± 38.89; ± 72 -->
+  <path fill="currentColor" fill-rule="evenodd"
+        d="M175.38 140.02L140.02 175.38A72 72 0 0 1 17.11 124.46A72 72 0 0 1 38.2 73.55L55.17 90.52A48 48 0 0 0 55.17 158.4A48 48 0 0 0 123.05 158.41L158.41 123.05Z
+           M80.62 115.98L115.98 80.62A72 72 0 0 1 238.89 131.54A72 72 0 0 1 217.8 182.45L200.83 165.48A48 48 0 0 0 200.83 97.6A48 48 0 0 0 132.95 97.59L97.59 132.95Z"/>
+</svg>

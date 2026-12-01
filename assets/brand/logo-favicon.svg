@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="MagicLink">
+  <!-- Favicon: a redraw of the chain-link mark, not a scale. reproduction.md § The favicon's own spec.
+       Declared weight 32, filled, one path, two subpaths, fill-rule evenodd.
+       Frame as in the master: u along (1,-1)/sqrt2, v along (1,1)/sqrt2, origin (128,128);
+       x = 128 + (u + v)/sqrt2, y = 128 + (v - u)/sqrt2.
+       Why the interlock is dropped: at w 32 with the dark counter target 40.96, a cap that
+       wraps the other hook's wall needs 3w + 2 x 40.96 = 177.92 across it, and the pair's
+       wall offset s = (2c + w)/4 = 36.48 with c 56.96 and h 88.96 puts one axis's half-extent
+       at s/sqrt2 + h = 114.76 or more at any rotation, past the live area's 112, before the
+       hooks overlap at all. It also breaks
+       F3: every section across an entering wall crosses two gaps.
+       So the two hooks share one axis: two J-hooks, point-symmetric through (128,128),
+       whose walls face each other across one slot.
+       Hook A: half-ring centred (74.02,181.98), outer r 58, inner r 26, so the ink reaches
+       x 16.01 and y 239.99 (hook B: x 239.99 and y 16.01), filling the live area by rule.
+       The centres sit 0.02 inside (74,182): the arcs are drawn at the chord's half-length,
+       58.011, and at (74,182) the ink would spill 0.011 past 16 and 240.
+       e = 128 - 74.02 = 53.98 along each axis; the wall runs on the v+ side, v 26 ... 58, from
+       the cap to 32 x sqrt2 = 45.25 short of hook B's cap end, where both ends are
+       square-cut. Hook B is hook A point-reflected through (128,128).
+       Counter: the slot between the walls, 2 x 26 = 52 wide, against
+       max(1.25 x 32, 32) + 0.03 x 32 = 40.96. The two cuts, 45.25, open it; no section
+       crosses more than one gap. Nothing relies on the 16-unit floor.
+       Semicircle ends are written as C +/- (d, d) with d rounded up, so each chord is at
+       least 2r and SVG centres the arc on the chord midpoint (construction.md § Arc flags).
+       12 nodes against the master's 16. Uniform weight: correction 4 is declined, under
+       0.08 device px at the sizes this variant renders at; see LOGO.md. -->
+  <!-- OPTICAL: every vertex of both hooks · 45 degree rotation baked into path data · (u,v) → (128 + (u+v)/√2, 128 + (v−u)/√2) -->
+  <!-- OPTICAL: arc ends at (74.02,181.98) and (181.98,74.02) ± 41.02 and ± 18.39 · semicircle ends rounded up so each chord is at least 2r · 58/√2 = 41.012 → 41.02; 26/√2 = 18.385 → 18.39 -->
+  <path fill="currentColor" fill-rule="evenodd"
+        d="M191 147.04L115.04 223A58 58 0 0 1 33 140.96L55.63 163.59A26 26 0 0 0 92.41 200.37L168.37 124.41Z
+           M65 108.96L140.96 33A58 58 0 0 1 223 115.04L200.37 92.41A26 26 0 0 0 163.59 55.63L87.63 131.59Z"/>
+</svg>

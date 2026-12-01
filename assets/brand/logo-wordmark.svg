@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="MagicLink">
+  <!-- Wordmark. Webfont: DejaVu Sans Bold 700, declared in LOGO.md. NOT converted to outlines;
+       recorded as an un-performed step in LOGO.md's Production handoff. Not a finished asset
+       anywhere the face is absent.
+       Single text run; text-anchor start, x 32 and baseline y 144 on the grid, chosen not measured.
+       font-size 31.34 with letter-spacing 1.56, t = 0.05, fitted so the ink edge lands on 224;
+       the contact sheet's fit row is the measurement. Cap height 0.73 x 31.34 = 22.88.
+       The one custom detail is declined: the chain-link mark is the brand's detail, and this
+       file's job is to carry the declared face for the phi measurement and the lockups.
+       See LOGO.md § Type-specific records. -->
+  <text x="32" y="144" text-anchor="start" font-family="'DejaVu Sans', Verdana, sans-serif" font-size="31.34" font-weight="700" letter-spacing="1.56" fill="currentColor">MagicLink</text>
+</svg>
