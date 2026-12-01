@@ -1,5 +1,11 @@
 # MagicLink.NET
 
+[![CI](https://github.com/MarcelRoozekrans/MagicLink.NET/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcelRoozekrans/MagicLink.NET/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/MarcelRoozekrans/MagicLink.NET/graph/badge.svg)](https://codecov.io/gh/MarcelRoozekrans/MagicLink.NET)
+[![MagicLink.NET](https://img.shields.io/nuget/v/MagicLink.NET?label=MagicLink.NET)](https://www.nuget.org/packages/MagicLink.NET)
+[![MagicLink.NET.PostgreSql](https://img.shields.io/nuget/v/MagicLink.NET.PostgreSql?label=MagicLink.NET.PostgreSql)](https://www.nuget.org/packages/MagicLink.NET.PostgreSql)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A small identity provider for .NET that signs people in with a link or a short code sent by email, and speaks OpenID Connect (OIDC) to everything else. It is meant for organizations without an identity provider of their own: applications keep speaking plain OIDC, and MagicLink.NET handles the email sign-in behind it.
 
 **Status:** not built yet. The design is agreed. OpenIddict's server stack is proven to run under Native AOT; the proof app is in `samples/MagicLink.NET.AotProof` and CI re-runs it on every pull request. The own OpenIddict store on PostgreSQL is in `src/MagicLink.NET.PostgreSql`. The core in `src/MagicLink.NET` has the OIDC server for browser sign-in, the authorization code flow with PKCE, and the sign-in page where a person confirms with the link or the code, sending the sign-in email in the background, over SMTP by default, and a pluggable source of who may sign in and with which groups, with a file in git or a read-only query on an existing PostgreSQL or SQL Server database, and a `check-sign-in` command that shows what the source says about an address; the groups go into the `groups` claim of the tokens. An address the source does not know gets no email, but the same answer as a known one, and one address gets at most 5 sign-in emails in 15 minutes. An existing ASP.NET Core app hosts it with `services.AddMagicLink(...)`, and the container image runs it on its own as a Native AOT binary.
