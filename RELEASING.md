@@ -53,11 +53,11 @@ The image carries the OCI labels `org.opencontainers.image.source`, `version`, `
 
 ### Visibility of the package
 
-The package was public from its first release, 0.2.2: GHCR makes a package that is linked to a public repository through the `source` label pullable without a login. After a release, check from a machine that is not logged in to GHCR that the tag pulls:
+An anonymous pull of 0.2.2 worked right after its release, so the package was public then. Do not rely on that: GitHub may default a new package to private, and the package settings decide. After each release, check from a machine that is not logged in to GHCR that the tag pulls:
 
     docker pull ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z
 
-If it is ever private, open the package page, `https://github.com/users/MarcelRoozekrans/packages/container/package/magiclink.net`, check that **MagicLink.NET** is the linked repository, and under **Package settings**, **Danger Zone**, use **Change visibility**. GitHub has no API for that change.
+If it does not, open the package page, `https://github.com/users/MarcelRoozekrans/packages/container/package/magiclink.net`, check that **MagicLink.NET** is the linked repository, and under **Package settings**, **Danger Zone**, use **Change visibility**. GitHub has no API for that change.
 
 ## Breaking changes
 
