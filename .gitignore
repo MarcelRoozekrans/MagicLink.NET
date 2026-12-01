@@ -13,3 +13,8 @@ TestResults/
 # Local pack output
 artifacts/
 nupkg/
+
+# The Docusaurus site at the repository root: its packages, build output and cache.
+node_modules/
+/build/
+/.docusaurus/

@@ -1,0 +1,269 @@
+---
+id: hosting
+title: Hosting in an ASP.NET Core app
+sidebar_position: 2
+description: Host MagicLink.NET in an existing ASP.NET Core app with AddMagicLink, the PostgreSQL store and MapMagicLink, and plug in your own source of who may sign in or your own mail sender.
+---
+
+# Hosting in an ASP.NET Core app
+
+An existing ASP.NET Core app hosts MagicLink.NET with a few calls. The app keeps its own authentication and pages:
+MagicLink.NET adds an OIDC provider next to them.
+
+```csharp
+using MagicLink;
+
+builder.Services.AddMagicLink(server => server
+        .SetIssuer(new Uri("https://signin.example.com/"))
+        .AddSigningCertificate(signing)
+        .AddEncryptionCertificate(encryption))
+    .AddCore(core => core.UsePostgreSql(store => store.ConnectionString = storeConnectionString));
+builder.Services.AddMagicLinkSignInFile(options => options.Path = "people.json");
+builder.Services.Configure<MagicLinkSmtpOptions>(smtp =>
+{
+    smtp.Host = "smtp.example.com";
+    smtp.From = "Sign-in <signin@example.com>";
+});
+
+var app = builder.Build();
+app.MapMagicLink();
+```
+
+## AddMagicLink
+
+`services.AddMagicLink(configure)` adds the OpenID Connect server on OpenIddict. It allows the authorization code flow
+with PKCE for browser sign-in, the device authorization grant for command-line tools, and refresh tokens for
+applications that ask for `offline_access`. It registers the scopes `openid`, `email` and `offline_access`.
+
+The callback gets OpenIddict's server builder and sets what depends on the host. It needs at least:
+
+* **The issuer**, with `SetIssuer`: the address people and applications reach MagicLink.NET on. The link in the sign-in
+  email is built on the issuer, never on the request's `Host` header, so a forged header cannot send the link
+  elsewhere. MagicLink.NET does not start without it.
+* **A signing key**, for example with `AddSigningCertificate`. It signs the tokens.
+* **An encryption key**, for example with `AddEncryptionCertificate`. It encrypts the tokens only MagicLink.NET reads,
+  such as authorization codes. Access tokens are signed but not encrypted, so applications and their APIs can check
+  them as plain signed JWTs against the published keys.
+
+The callback is OpenIddict's own builder, so its other settings work too. For example, a refresh token lasts
+OpenIddict's default of 14 days, and `SetRefreshTokenLifetime` changes that.
+
+`AddMagicLink` returns OpenIddict's builder, to which you add the store.
+
+## The store: AddCore and UsePostgreSql
+
+```csharp
+.AddCore(core => core.UsePostgreSql(store =>
+{
+    store.ConnectionString = storeConnectionString;
+    store.ApplyMigrationsOnStartup = true; // the default
+    store.PruneExpiredData = true;         // the default
+}));
+```
+
+`UsePostgreSql` comes from the `MagicLink.NET.PostgreSql` package. It keeps OpenIddict's applications, authorizations,
+scopes and tokens in PostgreSQL, without Entity Framework Core, in the schema `magiclink`. The sign-in requests live
+there too, as tokens of their own type.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `ConnectionString` | none, required | The PostgreSQL database that holds the store. The host fails at startup without it. |
+| `ApplyMigrationsOnStartup` | `true` | Applies the store's migrations when the host starts, under a PostgreSQL advisory lock, so several instances can start at once. Switch it off where a DBA applies the scripts, which ship in the package under `sql/`. |
+| `PruneExpiredData` | `true` | Runs a job every hour that deletes tokens and authorizations created more than 14 days ago that are no longer valid. With the job store in the store's database, the default, several instances run it once per hour in total. It is read when `UsePostgreSql` runs, so set it in that callback. |
+
+The pruning job runs on ZeroAlloc.Scheduling. When the app has not called `AddScheduling`, `UsePostgreSql` calls it and
+keeps the jobs in the store's database. An app that uses ZeroAlloc.Scheduling itself must call `AddScheduling` before
+`UsePostgreSql`; the job then runs on the app's job store. With a job store that several instances do not share, such
+as the in-memory one, every instance runs the job. The package's
+[README](https://github.com/MarcelRoozekrans/MagicLink.NET/blob/main/src/MagicLink.NET.PostgreSql/README.md) has the
+details.
+
+## MapMagicLink
+
+`app.MapMagicLink()` maps the endpoints:
+
+| Path | What it is |
+| --- | --- |
+| `/connect/authorize` | The authorization endpoint. A person without a session is sent to the sign-in page first. |
+| `/connect/token` | The token endpoint. |
+| `/connect/userinfo` | User info, answered by OpenIddict. |
+| `/connect/device` | Where a command-line tool asks for a device code. |
+| `/connect/verify` | The page where a person types the user code a command-line tool shows. |
+| `/signin` | The sign-in page, where a person types their email address and then confirms with the link or the code. |
+
+OpenIddict answers discovery and the key set itself. The endpoints allow anonymous access, so an app whose fallback
+policy requires a signed-in user still lets people reach the sign-in page. They do their own checks: OpenIddict
+validates each request, and the authorization endpoint issues a code only to a person with a MagicLink.NET session.
+
+The authentication middleware must run before these endpoints. A `WebApplication` adds it by itself; an app that
+orders its middleware itself calls `UseAuthentication` before `UseRouting` or the endpoints.
+
+## Registering applications
+
+An application, or client, may sign people in only once it is registered with OpenIddict. MagicLink.NET has no API of
+its own for this: the app registers its clients through OpenIddict's `IOpenIddictApplicationManager`, which stores them
+in the PostgreSQL store. A hosted service that runs at start does it; register it after the store, so the store's
+migrations have run first:
+
+```csharp
+using Npgsql;
+using OpenIddict.Abstractions;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+using static OpenIddict.Abstractions.OpenIddictExceptions;
+
+public sealed class ClientRegistration(IServiceProvider services) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        var client = new OpenIddictApplicationDescriptor
+        {
+            ClientId = "wiki",
+            ClientType = ClientTypes.Public,
+            RedirectUris = { new Uri("https://wiki.example.com/signin-oidc") },
+            Permissions =
+            {
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.ResponseTypes.Code,
+                Permissions.Scopes.Email,
+            },
+            Requirements = { Requirements.Features.ProofKeyForCodeExchange },
+        };
+
+        // Several instances may start together. The one that loses the race gets a ConcurrencyException on the update
+        // or a unique violation on the insert, reads the client again, and finds it already registered.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await RegisterAsync(client, cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (attempt < 3 && IsLostRace(exception))
+            {
+            }
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private static bool IsLostRace(Exception exception) =>
+        exception is ConcurrencyException or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    private async Task RegisterAsync(OpenIddictApplicationDescriptor client, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
+        var existing = await manager.FindByClientIdAsync(client.ClientId!, cancellationToken);
+        if (existing is null)
+        {
+            await manager.CreateAsync(client, cancellationToken);
+        }
+        else
+        {
+            await manager.UpdateAsync(existing, client, cancellationToken);
+        }
+    }
+}
+
+builder.Services.AddHostedService<ClientRegistration>();
+```
+
+The container image avoids the race in another way: it takes a PostgreSQL advisory lock around its registration, so
+only one instance registers at a time. Either works; retrying needs no extra connection.
+
+The permissions match what the container image gives a client from its settings:
+
+* **Browser sign-in** with the authorization code flow needs the redirect URIs, the authorization and token endpoints,
+  the authorization code grant, the `code` response type, and PKCE as a requirement.
+* **The device flow**, for a CLI, needs the token endpoint, `Permissions.Endpoints.DeviceAuthorization` and
+  `Permissions.GrantTypes.DeviceCode`.
+* **Refresh tokens** need `Permissions.Prefixes.Scope + Scopes.OfflineAccess` and `Permissions.GrantTypes.RefreshToken`.
+* **The `email` scope** needs `Permissions.Scopes.Email`. Every client may ask for `openid`.
+* **A confidential client**, such as a web app with a server side, sets `ClientType = ClientTypes.Confidential` and a
+  `ClientSecret`.
+
+## The app keeps its own authentication
+
+MagicLink.NET adds two authentication schemes: its session cookie and OpenIddict's. Its session is never the app's
+default scheme. ASP.NET Core makes an app's only scheme its default without the app naming it; MagicLink.NET's two
+schemes would take that default away, so `AddMagicLink` gives it back. A default the app set itself is left alone.
+
+A person's session at MagicLink.NET lasts 8 hours. After that the person confirms their email address again.
+
+## Extension points
+
+MagicLink.NET needs a source of who may sign in, and sends the sign-in email over SMTP unless you register another
+sender.
+
+### The source of who may sign in
+
+Register one of these. There is one source: the one registered last replaces any registered before it.
+
+* `AddMagicLinkSignInFile(options => options.Path = ...)`: a JSON file kept in git.
+* `AddMagicLinkSignInDatabase(provider, options => ...)`: a read-only query on an existing PostgreSQL or SQL Server
+  database.
+* `AddMagicLinkSignInSource<TSource>()`: your own `ISignInSource`, such as one that asks an API or LDAP, created once
+  for the whole process.
+
+[Who may sign in](who-may-sign-in.md) covers each one.
+
+### The mail sender
+
+The default sender uses SMTP with the settings in `MagicLinkSmtpOptions`. Register your own `ISignInMessageSender` to
+replace it, before or after `AddMagicLink`:
+
+```csharp
+builder.Services.AddSingleton<ISignInMessageSender, MyMailServiceSender>();
+```
+
+The SMTP settings are then not needed and not checked. [The sign-in email](sign-in-email.md) covers both.
+
+### The limits
+
+The sign-in limits and the code's lifetime are in `MagicLinkOptions`:
+
+```csharp
+builder.Services.Configure<MagicLinkOptions>(options =>
+{
+    options.CodeLifetime = TimeSpan.FromMinutes(10);
+    options.MaxCodeAttempts = 5;
+});
+```
+
+[Sign-in security](sign-in-security.md) lists every setting and its default.
+
+## Behind a reverse proxy
+
+The per-client sign-in limit counts the connection's remote address. Behind a reverse proxy, the app must apply the
+forwarded headers of the proxies it trusts, with ASP.NET Core's `UseForwardedHeaders`, or every person counts as the
+proxy.
+
+## Checking who may sign in
+
+`CheckSignInCommand.TryRunAsync` runs the `check-sign-in` command on a built host. An app can run it when its arguments
+start with `check-sign-in`, as the container image does:
+
+```csharp
+var app = builder.Build();
+
+if (await CheckSignInCommand.TryRunAsync(app.Services, args, Console.Out, CancellationToken.None) is { } exitCode)
+{
+    return exitCode;
+}
+
+app.MapMagicLink();
+await app.RunAsync();
+return 0;
+```
+
+It returns `null` for any other arguments. See [Who may sign in](who-may-sign-in.md#checking-an-address) for its
+output and exit codes.
+
+## Starting fails loudly
+
+MagicLink.NET checks its settings when the host starts and does not start while one is missing or wrong. It names
+each problem: no issuer, no source of who may sign in, a sign-in file that cannot be read, a database query that fails,
+SMTP settings without a host or a valid sender address while SMTP is the sender, or a limit that is zero or negative.

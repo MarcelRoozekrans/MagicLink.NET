@@ -1,0 +1,151 @@
+---
+id: container-image
+title: Running the container image
+sidebar_position: 3
+description: Build the MagicLink.NET container image, configure it with MagicLink__ environment variables, check who may sign in, serve HTTPS, and register the applications that may sign people in.
+---
+
+# Running the container image
+
+The container image runs MagicLink.NET on its own. It is a thin host around the same packages an app uses, published
+as a Native AOT binary on a chiseled base image, without a shell or package manager.
+
+## Build it
+
+No image is published yet. Build it from the repository root:
+
+```bash
+docker build -t magiclink-net .
+```
+
+It builds for the machine it runs on, linux/amd64 or linux/arm64. Native AOT does not cross-compile between the two, so
+build an arm64 image on an arm64 machine.
+
+## Settings
+
+Every setting comes from an environment variable, or from an `appsettings.json` mounted in `/app`. The container listens
+on port 8080 and runs as a user without root rights, so mounted files must be readable for that user.
+
+The variables use .NET's configuration names: `__` separates the levels, and a list is numbered from 0.
+
+| Variable | What it sets |
+| --- | --- |
+| `MagicLink__Issuer` | The https address people and applications reach MagicLink.NET on, such as `https://signin.example.com/`, without a query. The links in the sign-in email start with it. Required. |
+| `MagicLink__Store__ConnectionString` | The PostgreSQL database that holds MagicLink.NET's own data. Required. |
+| `MagicLink__Store__ApplyMigrationsOnStartup` | Whether the store applies its migrations at start. `true` by default. |
+| `MagicLink__Store__PruneExpiredData` | Whether an hourly job deletes expired tokens and authorizations. `true` by default. |
+| `MagicLink__SigningCertificate__Path`, `MagicLink__SigningCertificate__Password` | A PKCS#12 file, `.pfx`, with the certificate and private key that sign tokens, and its password. Required. |
+| `MagicLink__EncryptionCertificate__Path`, `MagicLink__EncryptionCertificate__Password` | The same for the certificate that encrypts the tokens only MagicLink.NET reads, such as authorization codes. Required. |
+| `MagicLink__SignInFile__Path` | The file of who may sign in and with which groups, kept in git. |
+| `MagicLink__SignInDatabase__ConnectionString`, `MagicLink__SignInDatabase__Query` | Instead of the file: a query on an existing PostgreSQL database. Set the file or the database, not both. |
+| `MagicLink__Smtp__Host`, `__Port`, `__Security`, `__UserName`, `__Password`, `__From`, `__Subject` | The SMTP server that sends the sign-in email. `Host` and `From` are required. See [The sign-in email](sign-in-email.md) for the defaults. |
+| `MagicLink__CodeLifetime` | How long a code works. `00:10:00` by default. |
+| `MagicLink__MaxCodeAttempts` | How often a code may be tried. `5` by default. |
+| `MagicLink__MaxEmailsPerAddress`, `MagicLink__EmailLimitWindow` | How many sign-in emails one address gets, `5` by default, within a sliding window of `00:15:00` by default. |
+| `MagicLink__MaxSignInsPerClient`, `MagicLink__ClientLimitWindow` | How many sign-ins one client IP address starts, for any addresses, `20` by default, within a sliding window of `00:15:00` by default. An IPv6 address counts by its /64 network. |
+| `MagicLink__ForwardedHeaders__KnownProxies__0` | A reverse proxy whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are trusted, as an IP address such as `10.0.0.5`. |
+| `MagicLink__ForwardedHeaders__KnownNetworks__0` | The same for a network of proxies, in CIDR notation such as `10.0.0.0/8`. |
+| `MagicLink__Clients__0__ClientId` | An application that may sign people in. See [Clients](#clients). |
+| `MagicLink__Clients__0__RedirectUris__0` | Where MagicLink.NET sends the person back to with the authorization code. |
+| `MagicLink__Clients__0__DeviceFlow` | `true` for a CLI that signs in with the device flow. |
+| `MagicLink__Clients__0__ClientSecret` | The secret of a web app with a server side. |
+| `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
+| `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
+
+In the container the database source reads PostgreSQL only. SQL Server works when an app hosts MagicLink.NET; see
+[Native AOT](native-aot.md#sql-server-in-the-container).
+
+The container does not start while a setting is missing or wrong. It checks the issuer, the store's connection string,
+the two certificates, the choice of source, the clients and the trusted proxies first, and lists every problem among
+those at once, each named as the environment variable that sets it. After these checks pass, the server checks the
+rest when it starts: the SMTP settings, whether the sign-in file can be read or the database query works, and the
+limits.
+
+## Checking who may sign in
+
+With the same settings, the `check-sign-in` command shows whether an address may sign in and with which groups,
+without starting the server and without sending an email. Mount the files the settings name, read-only, at the paths
+they name. With an env file such as this one:
+
+```bash
+MagicLink__Issuer=https://signin.example.com/
+MagicLink__Store__ConnectionString=Host=db.example.com;Database=magiclink;Username=magiclink;Password=change-me
+MagicLink__SigningCertificate__Path=/certs/signing.pfx
+MagicLink__SigningCertificate__Password=change-me
+MagicLink__EncryptionCertificate__Path=/certs/encryption.pfx
+MagicLink__EncryptionCertificate__Password=change-me
+MagicLink__SignInFile__Path=/config/people.json
+```
+
+run it as:
+
+```bash
+docker run --rm --env-file magiclink.env \
+  -v "$PWD/certs:/certs:ro" \
+  -v "$PWD/people.json:/config/people.json:ro" \
+  magiclink-net check-sign-in ann@example.com
+```
+
+Each file the env file names must exist inside the container: the command checks the settings as the server does
+and loads both certificates before it runs. With the database source, leave out the mount of the sign-in file. The
+command does not connect to the store's database and does not check the SMTP settings, but it does need the issuer,
+the store's connection string and the certificates, and any clients listed must be valid, because they are checked
+first. When one of those
+is wrong, the container stops with the list of problems before the command runs.
+
+The command then runs the start check of the source in use, so it refuses what MagicLink.NET would refuse to start
+with. Its exit code says the answer:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | The address may sign in. The output lists its groups. |
+| `1` | The address may not sign in. |
+| `2` | That cannot be told: the source cannot answer, or the arguments are not one email address. |
+
+## HTTPS and forwarded headers
+
+OpenID Connect needs HTTPS. There are two ways to provide it.
+
+**Let Kestrel serve it.** Set `ASPNETCORE_URLS=https://+:8443`, with the certificate in
+`ASPNETCORE_Kestrel__Certificates__Default__Path` and `ASPNETCORE_Kestrel__Certificates__Default__Password`.
+
+**Put a proxy in front that ends TLS**, and name it in `MagicLink__ForwardedHeaders__KnownProxies__0` or
+`MagicLink__ForwardedHeaders__KnownNetworks__0`. MagicLink.NET then reads the client's address and scheme from that
+proxy's `X-Forwarded-For` and `X-Forwarded-Proto` headers only. Behind a proxy, set them, or every person counts as the
+proxy against the per-client sign-in limit.
+
+Without those settings no forwarded header is read, also not with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. That
+switch would trust the headers from any caller and let a client pick the address the per-client limit counts.
+
+## Clients
+
+An app that hosts MagicLink.NET registers its applications in code, through OpenIddict. The container has no code of
+its own, so it reads them from its settings:
+
+```bash
+MagicLink__Clients__0__ClientId=wiki
+MagicLink__Clients__0__DisplayName=Team wiki
+MagicLink__Clients__0__ClientSecret=change-me
+MagicLink__Clients__0__RedirectUris__0=https://wiki.example.com/signin-oidc
+MagicLink__Clients__0__Scopes__0=email
+MagicLink__Clients__0__Scopes__1=offline_access
+
+MagicLink__Clients__1__ClientId=cli
+MagicLink__Clients__1__DeviceFlow=true
+MagicLink__Clients__1__Scopes__0=email
+```
+
+* **Redirect URIs** give the client the authorization code flow with PKCE. Each must be an https address, or http on
+  localhost or a loopback address, as a CLI uses for its callback. It must not have a fragment, or an `iss` parameter,
+  which MagicLink.NET adds itself.
+* **`DeviceFlow`** set to `true` lets the client sign in with the device flow: the person types a user code in a
+  browser. A client needs redirect URIs, the device flow, or both.
+* **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
+  public, such as a CLI, and proves itself with PKCE.
+* **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. Any other scope is
+  refused at start.
+* Each `ClientId` must be unique.
+
+The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
+are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
+a PostgreSQL advisory lock.

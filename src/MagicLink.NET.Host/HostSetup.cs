@@ -9,8 +9,10 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace MagicLink.Host;
 
 /// <summary>
-/// The container's settings, checked: the host starts only from a setup without problems, and lists every problem at
-/// once, each named as the environment variable that sets it.
+/// The container's settings, checked: the host starts only from a setup without problems, and lists every problem in the
+/// settings checked here at once, each named as the environment variable that sets it. The SMTP settings, the source's
+/// file or query and the limits are checked later, by their options validation when the server starts, after these
+/// checks pass.
 /// </summary>
 internal sealed class HostSetup
 {

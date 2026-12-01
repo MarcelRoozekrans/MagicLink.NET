@@ -103,9 +103,9 @@ internal static partial class SignInPage
             : (NoEmail?)null;
 
         // An address that may not sign in, that got enough emails for now, or that a client asked for after starting too
-        // many sign-ins, gets a request too, one that nobody can confirm, and no email: the answer, the code page and the
-        // time they take are the same as when an email goes out, so nobody can find out which addresses exist (spec
-        // "confirm sign-in with a link or a code", criteria 4, 7 and 8).
+        // many sign-ins, gets a request too, one that nobody can confirm, and no email: the answer and the code page are
+        // the same as when an email goes out (spec "confirm sign-in with a link or a code", criteria 4, 7 and 8). The
+        // time to answer is not evened out: it includes the source's look-up above, whatever that takes for this address.
         var cookie = withoutEmail is { } reason
             ? await StartWithoutEmailAsync(context, email, returnUrl, now, options, reason).ConfigureAwait(false)
             : await StartWithEmailAsync(context, email, returnUrl, now, options, limit, reserved).ConfigureAwait(false);
@@ -132,8 +132,7 @@ internal static partial class SignInPage
             var logger = Logger(context);
             Started(logger, request.Id);
 
-            // Sent in the background (ADR-015): the answer does not wait for the mail server, and takes as long whether
-            // or not an email goes out.
+            // Sent in the background (ADR-015): the answer does not wait for the mail server.
             queued = context.RequestServices.GetRequiredService<SignInMailQueue>().Enqueue(
                 new SignInMessage(email, LinkTo(context, linkToken), code, now + options.CodeLifetime, request.Id));
             return cookie;
