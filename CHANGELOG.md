@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.0...v0.2.1) (2026-12-01)
+
+
+### Features
+
+* add the MagicLink brand mark ([d0bd879](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/d0bd879260088d45ab1d48fa1c5f232432a92752))
+
 ## [0.2.0](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.1.2...v0.2.0) (2026-11-22)
 
 
