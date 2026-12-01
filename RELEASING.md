@@ -1,6 +1,6 @@
 # Releasing MagicLink.NET
 
-Releases are cut by release-please and published to nuget.org by `release-please.yml`. Nothing is published by hand.
+Releases are cut by release-please and published to nuget.org and GitHub Container Registry, GHCR, by `release-please.yml`. Nothing is published by hand.
 
 ## How a release happens
 
@@ -8,6 +8,7 @@ Releases are cut by release-please and published to nuget.org by `release-please
 2. Merging that pull request tags `vX.Y.Z` and creates the GitHub release.
 3. The `publish` job of the same workflow checks out the tag, builds and packs with `-p:Version=X.Y.Z`, logs in to nuget.org through Trusted Publishing, and pushes the `.nupkg` files with `--skip-duplicate`.
 4. The packages and a CycloneDX SBOM are attached to the GitHub release.
+5. When the NuGet publish succeeded, the `publish-image` and `image-manifest` jobs publish the container image; see [Container image](#container-image).
 
 The publish job runs no tests. The release pull request already passed `ci.yml`, and the tests need that workflow's PostgreSQL and SQL Server services.
 
@@ -30,6 +31,36 @@ When a publish died partway, for example after an expired nuget.org policy, disp
 It builds the tag's code but runs `main`'s workflow file, which is the one the Trusted Publishing policy names. `--skip-duplicate` skips packages that already arrived.
 
 A published version can be unlisted on nuget.org but never replaced. If a wrong package went out, release the next patch version.
+
+The same dispatch also republishes the container image of that version, whatever the NuGet push does.
+
+## Container image
+
+Each release publishes `ghcr.io/marcelroozekrans/magiclink.net`:
+
+1. `publish-image` builds the image from the release tag once per architecture, linux/amd64 on `ubuntu-latest` and linux/arm64 on `ubuntu-24.04-arm`, because Native AOT does not cross-compile. Each is pushed as `X.Y.Z-amd64` and `X.Y.Z-arm64`.
+2. `image-manifest` joins those two into one multi-platform manifest tagged `X.Y.Z` and `latest`, and fails unless both platforms are in it.
+
+`latest` moves only when the version has no prerelease suffix and is the repository's latest GitHub release, so republishing an older version leaves it alone. There is no `X.Y` tag before 1.0.
+
+The image carries the OCI labels `org.opencontainers.image.source`, `version`, `revision`, `licenses`, `title` and `description`. The `source` label links the GHCR package to this repository.
+
+**Permissions:** the image jobs log in to `ghcr.io` with the workflow's own `GITHUB_TOKEN` and the job permission `packages: write`. No secret or repository variable is needed, and the NuGet credentials are not used.
+
+**A release run never replaces an image.** If `X.Y.Z` already exists on GHCR, the image jobs of a release run fail and name the tag. Re-running the failed jobs of that run fails the same way once `X.Y.Z` exists.
+
+**Re-running a failed image publish:** dispatch the workflow as in [Re-running a publish](#re-running-a-publish). A dispatch builds and pushes both architectures again and replaces `X.Y.Z`, and `latest` when it applies. It also pushes the NuGet packages again, which `--skip-duplicate` makes harmless.
+
+### After the first published image: make the package public
+
+GHCR creates the package as private, and GitHub has no API to change that, so this is a one-time step by hand after the first release that publishes an image:
+
+1. Open the package page: on github.com, open your profile, then the **Packages** tab, then **magiclink.net**. The page is `https://github.com/users/MarcelRoozekrans/packages/container/package/magiclink.net`.
+2. Check that the page shows **MagicLink.NET** as the linked repository. If it does not, click **Connect Repository** and pick `MarcelRoozekrans/MagicLink.NET`.
+3. Click **Package settings** in the right-hand sidebar.
+4. Under **Manage Actions access**, check that `MagicLink.NET` is listed with the **Write** or **Admin** role, so the next release can push to the package.
+5. Under **Danger Zone**, click **Change visibility**, choose **Public**, type `magiclink.net` to confirm, and click the confirm button.
+6. Check from a machine that is not logged in to GHCR: `docker pull ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z`.
 
 ## Breaking changes
 

@@ -239,9 +239,10 @@ jobs:
         run: cat aot-proof.log || true
 
   # The container image (issue #12): builds it from the Dockerfile, which publishes the host as Native AOT, starts it on
-  # PostgreSQL with every setting from environment variables, and runs the host's flow tests against it. The image is
-  # never pushed: releases are done by a person. It is built for linux-x64 and linux-arm64 (issue #53), each on a runner
-  # of that architecture, since Native AOT does not cross-compile between them.
+  # PostgreSQL with every setting from environment variables, and runs the host's flow tests against it. CI never pushes
+  # the image; the publish-image job of release-please.yml builds and pushes it from the release tag. It is built for
+  # linux-x64 and linux-arm64 (issue #53), each on a runner of that architecture, since Native AOT does not cross-compile
+  # between them.
   container-image-platform:
     name: container-image (${{ matrix.platform }})
     strategy:

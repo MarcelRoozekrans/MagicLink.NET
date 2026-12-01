@@ -2,7 +2,7 @@
 id: container-image
 title: Running the container image
 sidebar_position: 3
-description: Build the MagicLink.NET container image, configure it with MagicLink__ environment variables, check who may sign in, serve HTTPS, and register the applications that may sign people in.
+description: Pull or build the MagicLink.NET container image, configure it with MagicLink__ environment variables, check who may sign in, serve HTTPS, and register the applications that may sign people in.
 ---
 
 # Running the container image
@@ -10,9 +10,42 @@ description: Build the MagicLink.NET container image, configure it with MagicLin
 The container image runs MagicLink.NET on its own. It is a thin host around the same packages an app uses, published
 as a Native AOT binary on a chiseled base image, without a shell or package manager.
 
+## Get it
+
+Releases publish the image to GitHub Container Registry, from the first release after 0.2.1 on. Until that release is
+out, build it yourself as described below.
+
+```bash
+docker pull ghcr.io/marcelroozekrans/magiclink.net:latest
+```
+
+| Tag | What it is |
+| --- | --- |
+| `X.Y.Z` | That release, such as `0.3.0`. Pin this in production. |
+| `latest` | The newest release without a prerelease suffix. |
+
+Each tag is one multi-platform image for linux/amd64 and linux/arm64, so Docker picks the one for the machine. Before
+1.0 there is no `X.Y` tag. The tags `X.Y.Z-amd64` and `X.Y.Z-arm64` are the single-architecture images the release
+builds; use `X.Y.Z` instead.
+
+Run it with its settings in an env file; see [Settings](#settings), and
+[Checking who may sign in](#checking-who-may-sign-in) for an example env file. That example is enough for
+`check-sign-in`. The server also needs the two required SMTP settings, `MagicLink__Smtp__Host` and
+`MagicLink__Smtp__From`, and does not start without them:
+
+```bash
+docker run -d --name magiclink -p 8080:8080 --env-file magiclink.env \
+  -v "$PWD/certs:/certs:ro" \
+  -v "$PWD/people.json:/config/people.json:ro" \
+  ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z
+```
+
+The commands below call the image `magiclink-net`, the name of a local build. With the published image, use
+`ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z` instead.
+
 ## Build it
 
-No image is published yet. Build it from the repository root:
+To build the image yourself, run this from the repository root:
 
 ```bash
 docker build -t magiclink-net .
