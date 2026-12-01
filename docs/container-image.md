@@ -12,8 +12,8 @@ as a Native AOT binary on a chiseled base image, without a shell or package mana
 
 ## Get it
 
-Releases publish the image to GitHub Container Registry, from the first release after 0.2.1 on. Until that release is
-out, build it yourself as described below.
+Releases publish the image to GitHub Container Registry, from 0.2.2 on. For an older version, build it yourself as
+described below.
 
 ```bash
 docker pull ghcr.io/marcelroozekrans/magiclink.net:latest

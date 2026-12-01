@@ -51,16 +51,13 @@ The image carries the OCI labels `org.opencontainers.image.source`, `version`, `
 
 **Re-running a failed image publish:** dispatch the workflow as in [Re-running a publish](#re-running-a-publish). A dispatch builds and pushes both architectures again and replaces `X.Y.Z`, and `latest` when it applies. It also pushes the NuGet packages again, which `--skip-duplicate` makes harmless.
 
-### After the first published image: make the package public
+### Visibility of the package
 
-GHCR creates the package as private, and GitHub has no API to change that, so this is a one-time step by hand after the first release that publishes an image:
+An anonymous pull of 0.2.2 worked right after its release, so the package was public then. Do not rely on that: GitHub may default a new package to private, and the package settings decide. After each release, check from a machine that is not logged in to GHCR that the tag pulls:
 
-1. Open the package page: on github.com, open your profile, then the **Packages** tab, then **magiclink.net**. The page is `https://github.com/users/MarcelRoozekrans/packages/container/package/magiclink.net`.
-2. Check that the page shows **MagicLink.NET** as the linked repository. If it does not, click **Connect Repository** and pick `MarcelRoozekrans/MagicLink.NET`.
-3. Click **Package settings** in the right-hand sidebar.
-4. Under **Manage Actions access**, check that `MagicLink.NET` is listed with the **Write** or **Admin** role, so the next release can push to the package.
-5. Under **Danger Zone**, click **Change visibility**, choose **Public**, type `magiclink.net` to confirm, and click the confirm button.
-6. Check from a machine that is not logged in to GHCR: `docker pull ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z`.
+    docker pull ghcr.io/marcelroozekrans/magiclink.net:X.Y.Z
+
+If it does not, open the package page, `https://github.com/users/MarcelRoozekrans/packages/container/package/magiclink.net`, check that **MagicLink.NET** is the linked repository, and under **Package settings**, **Danger Zone**, use **Change visibility**. GitHub has no API for that change.
 
 ## Breaking changes
 
