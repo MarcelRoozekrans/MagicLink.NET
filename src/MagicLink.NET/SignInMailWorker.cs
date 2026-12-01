@@ -21,7 +21,7 @@ internal sealed partial class SignInMailWorker : BackgroundService
     internal TimeSpan SendDeadline { get; init; } = TimeSpan.FromMinutes(2);
 
     private readonly SignInMailQueue _queue;
-    private readonly ISignInMailDelivery _delivery;
+    private readonly ISignInMailDeliveryResilienceProxy _delivery;
     private readonly ILogger<SignInMailWorker> _logger;
 
     // Not disposed: a send given up at the deadline may still end, and release its slot, after the worker is disposed.

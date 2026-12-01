@@ -62,6 +62,7 @@ public class SignInHosts : IAsyncLifetime
 
     // Test hosts read no settings files, so they need no file watchers; machines limit how many a user may have.
     private static readonly string[] HostArgs = ["--hostBuilder:reloadConfigOnChange=false"];
+    private static readonly string[] ReaderGroups = ["readers"];
 
     private readonly PostgresDatabase _database = new();
     private readonly string _directory = Directory.CreateTempSubdirectory("magiclink-signin-hosts-").FullName;
@@ -175,6 +176,7 @@ public class SignInHosts : IAsyncLifetime
 
         await _database.DisposeAsync();
         Directory.Delete(_directory, recursive: true);
+        GC.SuppressFinalize(this);
     }
 
     private async Task WritePeopleFileAsync()
@@ -183,7 +185,7 @@ public class SignInHosts : IAsyncLifetime
         {
             _ when _movedTo.TryGetValue(email, out var moved) => new Dictionary<string, object>(StringComparer.Ordinal) { ["email"] = email, ["groups"] = moved },
             NormalizedPerson => new Dictionary<string, object>(StringComparer.Ordinal) { ["email"] = "Person@Example.com", ["groups"] = PersonGroups },
-            OneGroupPerson => new Dictionary<string, object>(StringComparer.Ordinal) { ["email"] = email, ["groups"] = new[] { "readers" } },
+            OneGroupPerson => new Dictionary<string, object>(StringComparer.Ordinal) { ["email"] = email, ["groups"] = ReaderGroups },
             _ => new Dictionary<string, object>(StringComparer.Ordinal) { ["email"] = email },
         });
         var previous = File.Exists(PeopleFile) ? File.GetLastWriteTimeUtc(PeopleFile) : DateTime.UtcNow;

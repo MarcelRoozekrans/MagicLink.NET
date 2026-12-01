@@ -18,3 +18,7 @@ indent_size = 4
 [*.g.cs]
 dotnet_diagnostic.EPS06.severity = none
 dotnet_diagnostic.EPC12.severity = none
+
+# Test names are sentences with underscores on purpose.
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none

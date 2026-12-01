@@ -129,7 +129,8 @@ internal static partial class SignInPage
         {
             var (request, cookie, linkToken, code) = await SignInRequest.CreateAsync(
                 Tokens(context), email, returnUrl, now, options.CodeLifetime, context.RequestAborted).ConfigureAwait(false);
-            Started(Logger(context), request.Id);
+            var logger = Logger(context);
+            Started(logger, request.Id);
 
             // Sent in the background (ADR-015): the answer does not wait for the mail server, and takes as long whether
             // or not an email goes out.
@@ -227,7 +228,8 @@ internal static partial class SignInPage
                 return;
 
             case CodeOutcome.Wrong:
-                WrongCode(Logger(context), request.Id);
+                var wrongLogger = Logger(context);
+                WrongCode(wrongLogger, request.Id);
                 await SignInHtml.CodeFormAsync(context, Antiforgery(context).GetAndStoreTokens(context), request.Email, WrongCodeMessage(request.AttemptsLeft(maxAttempts)), StatusCodes.Status400BadRequest).ConfigureAwait(false);
                 return;
 
@@ -236,7 +238,8 @@ internal static partial class SignInPage
                 return;
 
             default:
-                NoLongerValid(Logger(context), request.Id);
+                var invalidLogger = Logger(context);
+                NoLongerValid(invalidLogger, request.Id);
                 await SignInHtml.NoLongerValidAsync(context).ConfigureAwait(false);
                 return;
         }
@@ -258,7 +261,8 @@ internal static partial class SignInPage
 
         if (!request.BelongsTo(BindingCookie(context)))
         {
-            OtherBrowser(Logger(context), request.Id);
+            var logger = Logger(context);
+            OtherBrowser(logger, request.Id);
             await SignInHtml.OtherBrowserAsync(context, StatusCodes.Status200OK).ConfigureAwait(false);
             return;
         }
@@ -286,7 +290,8 @@ internal static partial class SignInPage
 
         if (!request.BelongsTo(BindingCookie(context)))
         {
-            OtherBrowser(Logger(context), request.Id);
+            var logger = Logger(context);
+            OtherBrowser(logger, request.Id);
             await SignInHtml.OtherBrowserAsync(context, StatusCodes.Status403Forbidden).ConfigureAwait(false);
             return;
         }
@@ -312,7 +317,8 @@ internal static partial class SignInPage
 
         context.Response.Cookies.Delete(SignInRequest.BindingCookie, BindingCookieOptions(expires: null));
         await MagicLinkSession.SignInAsync(context, request.Email).ConfigureAwait(false);
-        SignedIn(Logger(context), request.Id);
+        var logger = Logger(context);
+        SignedIn(logger, request.Id);
         await Results.LocalRedirect(request.ReturnUrl).ExecuteAsync(context).ConfigureAwait(false);
     }
 
@@ -326,7 +332,8 @@ internal static partial class SignInPage
 
         if (!await Antiforgery(context).IsRequestValidAsync(context).ConfigureAwait(false))
         {
-            AntiforgeryFailed(Logger(context));
+            var logger = Logger(context);
+            AntiforgeryFailed(logger);
             return null;
         }
 

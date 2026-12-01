@@ -82,9 +82,11 @@ internal static partial class DevicePage
         // as the verification page may be opened without a code, but with an empty principal: only a real user code
         // names the device it belongs to.
         var device = await context.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme).ConfigureAwait(false);
+        // Every outcome from here on logs, so the logger is looked up once.
+        var logger = Logger(context);
         if (!device.Succeeded || string.IsNullOrEmpty(device.Principal.GetClaim(Claims.ClientId)))
         {
-            WrongUserCode(Logger(context));
+            WrongUserCode(logger);
             await SignInHtml.DeviceFormAsync(
                 context, SignInPage.Antiforgery(context).GetAndStoreTokens(context), email, userCode,
                 "That code is not right, or it expired. Type the code your device shows now.", StatusCodes.Status400BadRequest).ConfigureAwait(false);
@@ -96,7 +98,7 @@ internal static partial class DevicePage
         var access = await context.RequestServices.GetRequiredService<ISignInSource>().LookUpAsync(email, context.RequestAborted).ConfigureAwait(false);
         if (!access.MaySignIn)
         {
-            Refused(Logger(context));
+            Refused(logger);
             await context.SignOutAsync(MagicLinkSession.Scheme).ConfigureAwait(false);
 
             // OpenIddict marks the device code refused, so the device's next poll gets access_denied instead of waiting.
@@ -107,7 +109,7 @@ internal static partial class DevicePage
         }
 
         var identity = MagicLinkIdentity.Create(email, signedInAt, device.Principal.GetScopes(), access.Groups);
-        Approved(Logger(context));
+        Approved(logger);
         await context.SignInAsync(
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
             new ClaimsPrincipal(identity),
