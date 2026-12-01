@@ -65,7 +65,8 @@ internal static partial class MagicLinkEndpoints
         var access = await context.RequestServices.GetRequiredService<ISignInSource>().LookUpAsync(email, context.RequestAborted).ConfigureAwait(false);
         if (!access.MaySignIn)
         {
-            Refused(Logger(context));
+            var logger = Logger(context);
+            Refused(logger);
             await context.SignOutAsync(MagicLinkSession.Scheme).ConfigureAwait(false);
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.AccessDenied, "This email address may not sign in.")).ConfigureAwait(false);
             return;
@@ -105,7 +106,8 @@ internal static partial class MagicLinkEndpoints
             var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
             if (!access.MaySignIn)
             {
-                RefreshRefused(Logger(context));
+                var logger = Logger(context);
+                RefreshRefused(logger);
                 await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "This email address may no longer sign in.")).ConfigureAwait(false);
                 return;
             }
@@ -122,7 +124,8 @@ internal static partial class MagicLinkEndpoints
             var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
             if (!access.MaySignIn)
             {
-                DeviceCodeRefused(Logger(context));
+                var logger = Logger(context);
+                DeviceCodeRefused(logger);
                 await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.AccessDenied, "This email address may no longer sign in.")).ConfigureAwait(false);
                 return;
             }
