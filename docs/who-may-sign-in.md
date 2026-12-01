@@ -20,8 +20,10 @@ There is one source at a time: the one registered last replaces any registered b
 the file or a PostgreSQL query from its settings.
 
 The source is asked each time MagicLink.NET issues tokens for a person: at every authorization, every refresh and
-every device approval. A change in the source applies at the next sign-in to an application. A person taken out of the
-source gets no new tokens, and a person moved to other groups gets tokens with the new groups.
+every device approval. A change in the source applies at the next sign-in to an application, once MagicLink.NET sees
+it: the database source runs its query on every look-up, while the file source rereads the file only when its
+size or last-write time changes. A person taken out of the source gets no new tokens, and a person moved to other
+groups gets tokens with the new groups.
 
 Addresses reach the source normalized: trimmed and in lower case.
 
@@ -48,8 +50,10 @@ An address that is not listed may not sign in.
 MagicLink.NET reads the file from a path; it does not fetch it from a git repository itself. Point it at a checkout of
 the repository, or at a file mounted from it, such as a Kubernetes ConfigMap that a GitOps tool keeps up to date.
 
-MagicLink.NET reads the file again when its time or size changes, for example when a new commit is checked out, so a
-change applies without a restart. It does not start while the file cannot be read or is wrong. While a changed file
+MagicLink.NET reads the file again when its size or last-write time changes, for example when a new commit is
+checked out, so a change applies without a restart. Until one of them changes it answers from the list it read last.
+When you replace the file, make sure its size or last-write time changes: a copy that keeps the old timestamp, of a
+file with the same size, is not noticed. It does not start while the file cannot be read or is wrong. While a changed file
 cannot be read, nobody can sign in, and the reason is logged.
 
 ## A database query
@@ -137,7 +141,10 @@ The `check-sign-in` command shows whether an address may sign in and with which 
 for a real sign-in, without sending an email:
 
 ```bash
-docker run magiclink-net check-sign-in ann@example.com
+docker run --rm --env-file magiclink.env \
+  -v "$PWD/certs:/certs:ro" \
+  -v "$PWD/people.json:/config/people.json:ro" \
+  magiclink-net check-sign-in ann@example.com
 ```
 
 ```text
@@ -145,8 +152,10 @@ ann@example.com may sign in.
 Groups: admins, developers
 ```
 
-It needs the same settings as the server, and first runs the start check of the source, so it refuses what
-MagicLink.NET would refuse to start with. It exits with `0` when the address may sign in, `1` when it may not, and `2`
+It needs the same settings as the server, and each file they name, such as the certificates and the sign-in file,
+must exist inside the container; [Running the container image](container-image.md#checking-who-may-sign-in) shows
+the env file and the mounts. It first runs the start check of the source, so it refuses what MagicLink.NET would refuse
+to start with. It exits with `0` when the address may sign in, `1` when it may not, and `2`
 when that cannot be told. An app that hosts MagicLink.NET can run the same command; see
 [Hosting](hosting.md#checking-who-may-sign-in).
 

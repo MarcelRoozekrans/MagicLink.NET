@@ -55,20 +55,46 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 In the container the database source reads PostgreSQL only. SQL Server works when an app hosts MagicLink.NET; see
 [Native AOT](native-aot.md#sql-server-in-the-container).
 
-The container does not start while a setting is missing or wrong. It lists every problem at once, each named as the
-environment variable that sets it.
+The container does not start while a setting is missing or wrong. It checks the issuer, the store's connection string,
+the two certificates, the choice of source, the clients and the trusted proxies first, and lists every problem among
+those at once, each named as the environment variable that sets it. After these checks pass, the server checks the
+rest when it starts: the SMTP settings, whether the sign-in file can be read or the database query works, and the
+limits.
 
 ## Checking who may sign in
 
 With the same settings, the `check-sign-in` command shows whether an address may sign in and with which groups,
-without starting the server and without sending an email:
+without starting the server and without sending an email. Mount the files the settings name, read-only, at the paths
+they name. With an env file such as this one:
 
 ```bash
-docker run --env-file magiclink.env magiclink-net check-sign-in ann@example.com
+MagicLink__Issuer=https://signin.example.com/
+MagicLink__Store__ConnectionString=Host=db.example.com;Database=magiclink;Username=magiclink;Password=change-me
+MagicLink__SigningCertificate__Path=/certs/signing.pfx
+MagicLink__SigningCertificate__Password=change-me
+MagicLink__EncryptionCertificate__Path=/certs/encryption.pfx
+MagicLink__EncryptionCertificate__Password=change-me
+MagicLink__SignInFile__Path=/config/people.json
 ```
 
-It first runs the start check of the source in use, so it refuses what MagicLink.NET would refuse to start with. Its
-exit code says the answer:
+run it as:
+
+```bash
+docker run --rm --env-file magiclink.env \
+  -v "$PWD/certs:/certs:ro" \
+  -v "$PWD/people.json:/config/people.json:ro" \
+  magiclink-net check-sign-in ann@example.com
+```
+
+Each file the env file names must exist inside the container: the command checks the settings as the server does
+and loads both certificates before it runs. With the database source, leave out the mount of the sign-in file. The
+command does not connect to the store's database and does not check the SMTP settings, but it does need the issuer,
+the store's connection string and the certificates, and any clients listed must be valid, because they are checked
+first. When one of those
+is wrong, the container stops with the list of problems before the command runs.
+
+The command then runs the start check of the source in use, so it refuses what MagicLink.NET would refuse to start
+with. Its exit code says the answer:
 
 | Exit code | Meaning |
 | --- | --- |

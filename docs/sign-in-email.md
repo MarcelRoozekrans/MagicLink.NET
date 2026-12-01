@@ -93,17 +93,20 @@ A sender should:
 
 * **throw when a send fails**, so it is retried;
 * **stop promptly when its token is cancelled**;
-* **never log `Link` or `Code`**: either one signs the person in.
+* **never log `Link` or `Code`**, and keep them out of exception messages: either one signs the person in, and
+  MagicLink.NET logs the exception of a send that fails.
 
 ## Sending in the background
 
 The sign-in page does not wait for the email. It hands the message to a queue inside the process, and a background
-service sends it, four at a time. A slow or failing mail server delays no answer to the person, and the answer takes as
-long for a known address as for an unknown one.
+service sends it, four at a time. A slow or failing mail server delays no answer to the person. The time to answer
+can still depend on the source of who may sign in, which is asked for every address before the email is queued.
 
 A failed send is retried: 3 attempts in all, 2 and then 4 seconds apart with some jitter, and at most 30 seconds per
-attempt. An email still being sent after two minutes is given up. A send that still fails after its retries is logged,
-without link or code, and dropped; the person can request a new email. The retry covers your own sender too.
+attempt. An email still being sent after two minutes is given up. A send that still fails after its retries is logged
+with its request id and the exception the sender threw, and dropped; the person can request a new email. MagicLink.NET
+adds no link or code to that log entry, but it cannot remove one that a sender put in its exception message. The retry
+covers your own sender too.
 
 The queue lives in memory only. After a restart an unsent email is lost, and the person requests a new one. The queue
 holds at most 1,000 waiting emails; beyond that a new email is dropped and logged.

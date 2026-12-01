@@ -13,8 +13,13 @@ them from signing in the wrong person, and the settings that go with it.
 ## Opening the link never signs anyone in
 
 Email clients and security scanners often open the links in an email before the person does. If opening the link
-signed the person in, a scanner would use it up, or the wrong party would be signed in. So the link opens a page with
-a button, and only pressing that button signs the person in. Scanners open links, but they do not press buttons.
+signed the person in, a scanner would use it up, or the wrong party would be signed in. So the link opens a page, and
+opening it changes nothing.
+
+The real protection is that the sign-in request is bound to the browser that started it. The page shows the sign-in
+button only in that browser, and pressing the button signs in only there. A scanner, or anyone else who opens the
+link elsewhere, gets a page that tells them to type the code where the sign-in started, and cannot sign in with the
+link.
 
 ## The button or the code
 
@@ -44,8 +49,13 @@ Attempts are counted exactly, also when guesses arrive at the same time.
 ## The same answer for unknown addresses
 
 An address the source of who may sign in does not know gets no email and no session. The person sees the same answer
-as for a known address, the same code page, and the answer takes the same time, so nobody can find out which addresses
-exist. MagicLink.NET logs the refusal for the operator, without the address.
+as for a known address and the same code page, so the answer itself does not tell which addresses exist. MagicLink.NET
+logs the refusal for the operator, without the address.
+
+The email goes out in the background, so the mail server does not slow the answer. The time to answer can still
+depend on the source: MagicLink.NET asks it about every address before it answers, and nothing evens out a look-up
+that takes longer for a known address than for an unknown one, or the other way round. Choose or write a source whose
+look-up takes about as long either way.
 
 ## Per-address and per-client limits
 
@@ -71,7 +81,8 @@ builder.Services.Configure<MagicLinkOptions>(options =>
 });
 ```
 
-* The per-address limit counts only emails that went out, so it tells nobody which addresses exist.
+* The per-address limit counts every email that went into the queue, also one whose sending later fails. A sign-in
+  that gets no email, for an unknown address or over a limit, does not count against the address.
 * The per-client limit counts every sign-in started, for a known or an unknown address. An IPv6 address counts by its
   /64 network, since one machine usually holds a whole /64. An IPv4 address that a dual-stack socket reports as an
   IPv4-mapped IPv6 address counts as itself.

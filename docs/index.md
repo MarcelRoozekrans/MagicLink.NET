@@ -88,8 +88,10 @@ Start the app. By default the store applies its own migrations when the host sta
 is enough. MagicLink.NET does not start while a required setting is missing or wrong, and says which: no issuer, no
 source of who may sign in, a sign-in file it cannot read, or SMTP settings without a host or sender address.
 
-Applications that may sign people in are registered with OpenIddict. In the container image they come from its
-settings; see [Clients](container-image.md#clients).
+The minimal host above registers no application yet, so no application can sign anyone in. MagicLink.NET has no
+API of its own for that: an app registers its applications with OpenIddict's application manager, as shown in
+[Registering applications](hosting.md#registering-applications). The container image reads them from its settings; see
+[Clients](container-image.md#clients).
 
 ## Where to read on
 

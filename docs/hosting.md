@@ -69,11 +69,12 @@ there too, as tokens of their own type.
 | --- | --- | --- |
 | `ConnectionString` | none, required | The PostgreSQL database that holds the store. The host fails at startup without it. |
 | `ApplyMigrationsOnStartup` | `true` | Applies the store's migrations when the host starts, under a PostgreSQL advisory lock, so several instances can start at once. Switch it off where a DBA applies the scripts, which ship in the package under `sql/`. |
-| `PruneExpiredData` | `true` | Runs a job every hour that deletes tokens and authorizations created more than 14 days ago that are no longer valid. Several instances run it once per hour in total. It is read when `UsePostgreSql` runs, so set it in that callback. |
+| `PruneExpiredData` | `true` | Runs a job every hour that deletes tokens and authorizations created more than 14 days ago that are no longer valid. With the job store in the store's database, the default, several instances run it once per hour in total. It is read when `UsePostgreSql` runs, so set it in that callback. |
 
 The pruning job runs on ZeroAlloc.Scheduling. When the app has not called `AddScheduling`, `UsePostgreSql` calls it and
 keeps the jobs in the store's database. An app that uses ZeroAlloc.Scheduling itself must call `AddScheduling` before
-`UsePostgreSql`; the job then runs on the app's job store. The package's
+`UsePostgreSql`; the job then runs on the app's job store. With a job store that several instances do not share, such
+as the in-memory one, every instance runs the job. The package's
 [README](https://github.com/MarcelRoozekrans/MagicLink.NET/blob/main/src/MagicLink.NET.PostgreSql/README.md) has the
 details.
 
@@ -96,6 +97,68 @@ validates each request, and the authorization endpoint issues a code only to a p
 
 The authentication middleware must run before these endpoints. A `WebApplication` adds it by itself; an app that
 orders its middleware itself calls `UseAuthentication` before `UseRouting` or the endpoints.
+
+## Registering applications
+
+An application, or client, may sign people in only once it is registered with OpenIddict. MagicLink.NET has no API of
+its own for this: the app registers its clients through OpenIddict's `IOpenIddictApplicationManager`, which stores them
+in the PostgreSQL store. A hosted service that runs at start does it; register it after the store, so the store's
+migrations have run first:
+
+```csharp
+using OpenIddict.Abstractions;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+public sealed class ClientRegistration(IServiceProvider services) : IHostedService
+{
+    public async Task StartAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+
+        var client = new OpenIddictApplicationDescriptor
+        {
+            ClientId = "wiki",
+            ClientType = ClientTypes.Public,
+            RedirectUris = { new Uri("https://wiki.example.com/signin-oidc") },
+            Permissions =
+            {
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.ResponseTypes.Code,
+                Permissions.Scopes.Email,
+            },
+            Requirements = { Requirements.Features.ProofKeyForCodeExchange },
+        };
+
+        var existing = await manager.FindByClientIdAsync(client.ClientId!, cancellationToken);
+        if (existing is null)
+        {
+            await manager.CreateAsync(client, cancellationToken);
+        }
+        else
+        {
+            await manager.UpdateAsync(existing, client, cancellationToken);
+        }
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+builder.Services.AddHostedService<ClientRegistration>();
+```
+
+The permissions match what the container image gives a client from its settings:
+
+* **Browser sign-in** with the authorization code flow needs the redirect URIs, the authorization and token endpoints,
+  the authorization code grant, the `code` response type, and PKCE as a requirement.
+* **The device flow**, for a CLI, needs the token endpoint, `Permissions.Endpoints.DeviceAuthorization` and
+  `Permissions.GrantTypes.DeviceCode`.
+* **Refresh tokens** need `Permissions.Prefixes.Scope + Scopes.OfflineAccess` and `Permissions.GrantTypes.RefreshToken`.
+* **The `email` scope** needs `Permissions.Scopes.Email`. Every client may ask for `openid`.
+* **A confidential client**, such as a web app with a server side, sets `ClientType = ClientTypes.Confidential` and a
+  `ClientSecret`.
 
 ## The app keeps its own authentication
 
