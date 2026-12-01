@@ -1,5 +1,7 @@
 # MagicLink.NET
 
+![MagicLink](https://raw.githubusercontent.com/MarcelRoozekrans/MagicLink.NET/main/assets/brand/icon-192.png)
+
 [![CI](https://github.com/MarcelRoozekrans/MagicLink.NET/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcelRoozekrans/MagicLink.NET/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/MarcelRoozekrans/MagicLink.NET/graph/badge.svg)](https://codecov.io/gh/MarcelRoozekrans/MagicLink.NET)
 [![MagicLink.NET](https://img.shields.io/nuget/v/MagicLink.NET?label=MagicLink.NET)](https://www.nuget.org/packages/MagicLink.NET)
