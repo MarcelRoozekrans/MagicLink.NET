@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 592 344" role="img" aria-label="MagicLink">
+  <!-- Stacked lockup, aspect 592:344 = 1.72:1. The mark's artboard at x 168..424, y -24..232:
+       every x of logo-mark.svg plus 168 and every y minus 24, baked in, no transform. Both shifts
+       are multiples of 8, so every vertex keeps its residual to the grid. The mark's ink spans
+       x 185.11..406.89, centred on 296, and y 35.53..172.47.
+       Type: DejaVu Sans Bold 700, cap height 64 (font-size 87.67 = 64 / 0.73), letter-spacing
+       4.38 (t = 0.05), baseline 288, cap 224..288: 51.53 below the mark's ink bottom. Anchor
+       x 24.65 centres the pre-measured ink run (7.9..534.8 from the anchor) on 296, margins 32.5.
+       k = 256 / 64 = 4. Not converted to outlines; see LOGO.md § Production handoff. -->
+  <!-- OPTICAL: every vertex of both hooks · 45 degree rotation baked into path data · (u,v) → (296 + (u+v)/√2, 104 + (v−u)/√2) -->
+  <!-- OPTICAL: cap centres (257.11, 100.46) and (334.89, 107.54), x extremes 185.11 and 406.89 · fit k = 25 below the 26.57 limit · 296 ± (k + s)/√2 = 296 ± 38.89; ± 72 -->
+  <path fill="currentColor" fill-rule="evenodd"
+        d="M343.38 116.02L308.02 151.38A72 72 0 0 1 185.11 100.46A72 72 0 0 1 206.2 49.55L223.17 66.52A48 48 0 0 0 223.17 134.4A48 48 0 0 0 291.05 134.41L326.41 99.05Z
+           M248.62 91.98L283.98 56.62A72 72 0 0 1 406.89 107.54A72 72 0 0 1 385.8 158.45L368.83 141.48A48 48 0 0 0 368.83 73.6A48 48 0 0 0 300.95 73.59L265.59 108.95Z"/>
+  <text x="24.65" y="288" text-anchor="start" font-family="'DejaVu Sans', Verdana, sans-serif" font-size="87.67" font-weight="700" letter-spacing="4.38" fill="currentColor">MagicLink</text>
+</svg>
