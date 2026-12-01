@@ -7,3 +7,7 @@
 TestResults/
 artifacts/
 nupkg/
+# The Docusaurus site: its packages, build output and cache are not part of the image.
+node_modules/
+build/
+.docusaurus/

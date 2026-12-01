@@ -1,0 +1,28 @@
+/**
+ * The MagicLink theme: Infima's defaults with the brand's indigo as the primary colour, #4F46E5 on the light theme and
+ * #A5B4FC on the dark one, the same colours as the navbar logo. The shades are the ones Docusaurus's colour generator
+ * gives for each.
+ */
+
+:root {
+  --ifm-color-primary: #4f46e5;
+  --ifm-color-primary-dark: #362ce1;
+  --ifm-color-primary-darker: #2a1fdf;
+  --ifm-color-primary-darkest: #231ab8;
+  --ifm-color-primary-light: #6860e9;
+  --ifm-color-primary-lighter: #746deb;
+  --ifm-color-primary-lightest: #9a95f0;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #a5b4fc;
+  --ifm-color-primary-dark: #7d92fb;
+  --ifm-color-primary-darker: #6882fa;
+  --ifm-color-primary-darkest: #2c4ff8;
+  --ifm-color-primary-light: #cdd6fd;
+  --ifm-color-primary-lighter: #e2e6fe;
+  --ifm-color-primary-lightest: #ffffff;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
