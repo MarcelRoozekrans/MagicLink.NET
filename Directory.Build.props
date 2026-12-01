@@ -79,7 +79,7 @@
   <PropertyGroup>
     <Authors>Marcel Roozekrans</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/MarcelRoozekrans/MagicLink.NET</PackageProjectUrl>
+    <PackageProjectUrl>https://marcelroozekrans.github.io/MagicLink.NET/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/MarcelRoozekrans/MagicLink.NET</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
