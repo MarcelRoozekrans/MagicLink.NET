@@ -10,7 +10,7 @@
 
 A small identity provider for .NET that signs people in with a link or a short code sent by email, and speaks OpenID Connect (OIDC) to everything else. It is meant for organizations without an identity provider of their own: applications keep speaking plain OIDC, and MagicLink.NET handles the email sign-in behind it.
 
-**Status:** before 1.0, so the public API can still change between minor versions. `MagicLink.NET` and `MagicLink.NET.PostgreSql` are on NuGet. The container image builds from the `Dockerfile` in this repository; no image is published yet. The documentation is at <https://marcelroozekrans.github.io/MagicLink.NET/>.
+**Status:** before 1.0, so the public API can still change between minor versions. `MagicLink.NET` and `MagicLink.NET.PostgreSql` are on NuGet. The container image is on GitHub Container Registry as `ghcr.io/marcelroozekrans/magiclink.net`, from 0.2.2 on, for linux/amd64 and linux/arm64. The documentation is at <https://marcelroozekrans.github.io/MagicLink.NET/>.
 
 ## What it does
 
