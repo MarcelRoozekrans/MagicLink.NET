@@ -7,8 +7,9 @@ and the publish job of release-please.yml runs it again between the pack and the
 file and checks the nuspec metadata, the files in the package and the DLL itself. Every entry in a package must match
 the allowlist below, so a new file in a package fails the check until the allowlist names it.
 
-The migration scripts in the PostgreSql package are compared with the .sql files of the repository that was packed,
---source, which defaults to the repository this script lives in. The publish job runs main's copy of this script
+The migration scripts in the PostgreSql package are compared, by name and byte for byte, with the .sql files of the
+repository that was packed, --source, which defaults to the repository this script lives in. .gitattributes checks
+every text file out with LF and the pack copies the files unchanged, so no line endings are normalised. The publish job runs main's copy of this script
 against the packages of a release tag, so it passes the tag's checkout as --source.
 
 All problems are listed at once, and the exit code is 1 when there is any. Standard library only.
@@ -77,9 +78,13 @@ TEXT_SUFFIXES = (".md", ".xml", ".sql", ".nuspec", ".json", ".txt", ".rels", ".p
 BUILD_ONLY_DEPENDENCY = re.compile(r"(\.Generator|Analyzers?)$")
 
 
-def expected_sql_scripts(source: pathlib.Path = REPO_ROOT) -> set[str]:
-    """The package paths of the migration scripts in the repository at source."""
-    return {prefix + path.name for prefix, folder in SQL_SOURCES.items() for path in (source / folder).glob("*.sql")}
+def expected_sql_scripts(source: pathlib.Path = REPO_ROOT) -> dict[str, bytes]:
+    """The package paths of the migration scripts in the repository at source, with their contents."""
+    return {
+        prefix + path.name: path.read_bytes()
+        for prefix, folder in SQL_SOURCES.items()
+        for path in sorted((source / folder).glob("*.sql"))
+    }
 
 
 def _local(tag: str) -> str:
@@ -214,18 +219,35 @@ def _dependency_problems(package: str, metadata: ET.Element, version: str) -> tu
     for missing in sorted(set(expected) - found_internal):
         errors.append(f"does not depend on {missing}")
 
-    references = _child(metadata, "frameworkReferences")
-    found_frameworks = sorted(
-        reference.get("name", "")
-        for group in ([] if references is None else references)
-        for reference in group
-    )
-    if found_frameworks != sorted(PACKAGES[package]["frameworks"]):
-        errors.append(f"framework references are {found_frameworks}, expected {sorted(PACKAGES[package]['frameworks'])}")
+    errors.extend(_framework_reference_problems(package, metadata))
     return errors, listed
 
 
-def _content_problems(package: str, archive: zipfile.ZipFile, version: str, sql_scripts: set[str]) -> list[str]:
+def _framework_reference_problems(package: str, metadata: ET.Element) -> list[str]:
+    # NuGet applies a framework reference only to the target framework of its group, so the expected references must be
+    # in the net10.0 group, and a reference in any other group, or outside a group, is a problem of its own.
+    errors: list[str] = []
+    if _child(metadata, "frameworkAssemblies") is not None:
+        errors.append("nuspec has frameworkAssemblies, which a net10.0 package does not use")
+    by_framework: dict[str, list[str]] = {}
+    references = _child(metadata, "frameworkReferences")
+    for child in [] if references is None else references:
+        if _local(child.tag) != "group":
+            errors.append(f"framework reference {child.get('name', '')} is outside a target framework group")
+            continue
+        framework = child.get("targetFramework", "")
+        by_framework.setdefault(framework, []).extend(reference.get("name", "") for reference in child)
+    expected = sorted(PACKAGES[package]["frameworks"])
+    found = sorted(by_framework.get(TARGET_FRAMEWORK, []))
+    if found != expected:
+        errors.append(f"framework references for {TARGET_FRAMEWORK} are {found}, expected {expected}")
+    for framework, names in sorted(by_framework.items()):
+        if framework != TARGET_FRAMEWORK and names:
+            errors.append(f"framework references {sorted(names)} are in the group for '{framework}', not {TARGET_FRAMEWORK}")
+    return errors
+
+
+def _content_problems(package: str, archive: zipfile.ZipFile, version: str, sql_scripts: dict[str, bytes]) -> list[str]:
     errors: list[str] = []
     names = set(archive.namelist())
     allowed = _allowed(package)
@@ -272,18 +294,22 @@ def _content_problems(package: str, archive: zipfile.ZipFile, version: str, sql_
     if package == SQL_PACKAGE:
         packed = {name for name in names if name.startswith("sql/") and name.endswith(".sql")}
         if not sql_scripts:
-            errors.append("the repository has no migration scripts to compare with")
-        for missing in sorted(sql_scripts - packed):
+            errors.append("the repository has no migration scripts to compare with, so their contents were not "
+                          "compared; pass --source <repository root>")
+        for missing in sorted(set(sql_scripts) - packed):
             errors.append(f"migration script {missing} is missing")
-        for extra in sorted(packed - sql_scripts):
+        for extra in sorted(packed - set(sql_scripts)):
             errors.append(f"migration script {extra} is not in the repository")
-        for name in sorted(packed & sql_scripts):
-            if not archive.read(name).strip():
+        for name in sorted(packed & set(sql_scripts)):
+            content = archive.read(name)
+            if not content.strip():
                 errors.append(f"migration script {name} is empty")
+            elif content != sql_scripts[name]:
+                errors.append(f"migration script {name} differs from its source in the repository")
     return errors
 
 
-def inspect_package(path: pathlib.Path, package: str, version: str, sql_scripts: set[str]) -> tuple[list[str], list[str]]:
+def inspect_package(path: pathlib.Path, package: str, version: str, sql_scripts: dict[str, bytes]) -> tuple[list[str], list[str]]:
     """Returns the problems of one package and the lines of its report."""
     report: list[str] = []
     try:
@@ -307,12 +333,15 @@ def inspect_package(path: pathlib.Path, package: str, version: str, sql_scripts:
             report.append(f"  {len(names)} files, {size} bytes unpacked")
             report.extend(f"  file {name}" for name in sorted(names))
             report.append(f"  depends on {', '.join(dependencies) or 'nothing'}")
+            if package == SQL_PACKAGE:
+                report.append(f"  migration scripts compared byte for byte with {len(sql_scripts)} repository files"
+                              if sql_scripts else "  migration scripts NOT compared: no repository scripts were found")
             return errors, report
     except zipfile.BadZipFile as exc:
         return [f"{path.name} is not a valid package: {exc}"], report
 
 
-def inspect(directory: pathlib.Path, version: str, sql_scripts: set[str] | None = None) -> int:
+def inspect(directory: pathlib.Path, version: str, sql_scripts: dict[str, bytes] | None = None) -> int:
     sql_scripts = expected_sql_scripts() if sql_scripts is None else sql_scripts
     problems: list[str] = []
     found = {path.name: path for path in directory.glob("*.nupkg")}

@@ -17,7 +17,10 @@ import inspect_packages
 VERSION = "1.2.3"
 CORE = "MagicLink.NET"
 STORE = "MagicLink.NET.PostgreSql"
-SQL_SCRIPTS = {"sql/001_create_store.sql", "sql/scheduling/001_create_scheduling_jobs.sql"}
+SQL_SCRIPTS = {
+    "sql/001_create_store.sql": b"CREATE TABLE store (id int);\n",
+    "sql/scheduling/001_create_scheduling_jobs.sql": b"CREATE TABLE jobs (id int);\n",
+}
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 
 
@@ -77,7 +80,7 @@ def package_files(package: str, version: str) -> dict[str, bytes]:
         f"lib/net10.0/{package}.xml": f"<doc><assembly><name>{package}</name></assembly></doc>".encode(),
     }
     if package == STORE:
-        files.update({script: b"CREATE TABLE t (id int);" for script in SQL_SCRIPTS})
+        files.update(SQL_SCRIPTS)
     return files
 
 
@@ -193,20 +196,63 @@ class InspectPackagesTests(unittest.TestCase):
     def test_source_option_compares_with_that_checkout(self) -> None:
         self.run_inspection()
         source = self.directory / "checkout"
-        for script in (*SQL_SCRIPTS, "sql/002_add_column.sql"):
+        for script, content in {**SQL_SCRIPTS, "sql/002_add_column.sql": b"SELECT 1;\n"}.items():
             folder, name = script.rsplit("/", 1)
             target = source / inspect_packages.SQL_SOURCES[folder + "/"] / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("SELECT 1;")
+            target.write_bytes(content)
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             code = inspect_packages.main([str(self.directory), VERSION, "--source", str(source)])
         self.assertEqual(code, 1)
         self.assertIn("migration script sql/002_add_column.sql is missing", output.getvalue())
+        self.assertIn("compared byte for byte with 3 repository files", output.getvalue())
+        self.assertNotIn("differs from its source", output.getvalue())
+
+    def test_replaced_migration_with_the_same_name(self) -> None:
+        self.assert_fails("migration script sql/001_create_store.sql differs from its source in the repository",
+                          store={"sql/001_create_store.sql": b"SELECT 1;"})
+
+    def test_migration_with_other_line_endings(self) -> None:
+        # The repository stores LF and the pack copies bytes, so a CRLF copy is a different file.
+        self.assert_fails("migration script sql/001_create_store.sql differs from its source in the repository",
+                          store={"sql/001_create_store.sql": b"CREATE TABLE store (id int);\r\n"})
+
+    def test_without_repository_scripts_contents_are_not_compared(self) -> None:
+        for package in (CORE, STORE):
+            write_package(self.directory, package, package_files(package, VERSION))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = inspect_packages.inspect(self.directory, VERSION, {})
+        self.assertEqual(code, 1)
+        self.assertIn("migration scripts NOT compared", output.getvalue())
+        self.assertIn("so their contents were not compared", output.getvalue())
+
+    def test_framework_reference_only_in_another_target_group(self) -> None:
+        frameworks = ('<frameworkReferences><group targetFramework="net10.0" />'
+                      '<group targetFramework="net10.0-windows">'
+                      '<frameworkReference name="Microsoft.AspNetCore.App" /></group></frameworkReferences>')
+        code, output = self.run_inspection(core={f"{CORE}.nuspec": nuspec(CORE, VERSION, frameworks=frameworks).encode()})
+        self.assertEqual(code, 1, output)
+        self.assertIn("MagicLink.NET: framework references for net10.0 are [], expected ['Microsoft.AspNetCore.App']", output)
+        self.assertIn("are in the group for 'net10.0-windows', not net10.0", output)
+
+    def test_framework_reference_outside_a_group(self) -> None:
+        frameworks = '<frameworkReferences><frameworkReference name="Microsoft.AspNetCore.App" /></frameworkReferences>'
+        self.assert_fails("framework reference Microsoft.AspNetCore.App is outside a target framework group",
+                          core={f"{CORE}.nuspec": nuspec(CORE, VERSION, frameworks=frameworks).encode()})
+
+    def test_framework_reference_on_the_store_package(self) -> None:
+        frameworks = ('<frameworkReferences><group targetFramework="net10.0">'
+                      '<frameworkReference name="Microsoft.AspNetCore.App" /></group></frameworkReferences>')
+        self.assert_fails("MagicLink.NET.PostgreSql: framework references for net10.0 are ['Microsoft.AspNetCore.App'], expected []",
+                          store={f"{STORE}.nuspec": nuspec(STORE, VERSION, frameworks=frameworks).encode()})
 
     def test_repository_scripts_are_found(self) -> None:
         # The default comparison reads the scripts from the repository, so it must find the store's first migration.
-        self.assertIn("sql/001_create_store.sql", inspect_packages.expected_sql_scripts())
+        scripts = inspect_packages.expected_sql_scripts()
+        self.assertIn("sql/001_create_store.sql", scripts)
+        self.assertTrue(scripts["sql/001_create_store.sql"].strip())
 
 
 if __name__ == "__main__":
