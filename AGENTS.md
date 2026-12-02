@@ -46,4 +46,5 @@ A pack without `-p:Version` fails on purpose with `MLVERSION001`; see `Directory
   printf 'MagicLink.NET\nMagicLink.NET.PostgreSql\n' | .github/scripts/api-baselines.sh 0.1.3-ci "$PWD/artifacts/api-baselines.props"
   dotnet pack -c Release -p:Version=0.1.3-ci -o artifacts/nupkg -p:MagicLinkApiBaselines="$PWD/artifacts/api-baselines.props"
   ```
+* The `pack` job, and the `publish` job of `release-please.yml` before the push, run `tools/release/inspect_packages.py` on the packed packages. Every file in a package must be on its allowlist, so a change that adds a packed file, a package or a dependency on another MagicLink package updates the script and `tools/release/test_inspect_packages.py` in the same pull request; RELEASING.md says how to run it.
 * Required checks on `main`: `build-test`, `pack`, `commitlint`, `baseline / gitleaks`, `baseline / codeql (csharp)`, `baseline / nuget-audit`, `codecov/project`, `aot-proof`, `container-image` and `breaking-suppression`, from the `api-compat` workflow.

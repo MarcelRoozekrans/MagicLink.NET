@@ -118,6 +118,22 @@ jobs:
       - name: Pack
         run: dotnet pack MagicLink.NET.slnx -c Release --no-build -p:Version="$VERSION" -o nupkg
 
+      # A version on nuget.org can be unlisted but never replaced, so the packages are inspected before the login and
+      # the push: exactly the two packages at $VERSION, with their metadata, icon, README, XML documentation, embedded
+      # PDB and migration scripts, and no file outside the allowlist. The pack job of ci.yml runs the same check.
+      # The script comes from the commit this workflow runs on, because a tag released before the script existed does
+      # not have it; --source compares the migration scripts with the tag's checkout.
+      - name: Check out the release tools
+        uses: actions/checkout@v7
+        with:
+          path: release-tools
+          sparse-checkout: /tools/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Inspect the packages
+        run: python3 release-tools/tools/release/inspect_packages.py nupkg "$VERSION" --source .
+
       # Trusted publishing: nuget.org holds a policy for this repository and workflow file, and
       # NuGet/login swaps this job's OIDC token for a short-lived API key. NUGET_USER is the
       # nuget.org profile name.
