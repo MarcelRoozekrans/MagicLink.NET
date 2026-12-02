@@ -146,10 +146,14 @@ jobs:
           dotnet pack MagicLink.NET.slnx -c Release -p:Version=$PACK_VERSION -o nupkg
           -p:MagicLinkApiBaselines=$PWD/artifacts/api-baselines.props
 
-      - name: Check that packages were written
-        run: |
-          ls nupkg/*.nupkg
-          [ "$(find nupkg -name '*.nupkg' | wc -l)" -gt 0 ]
+      # The same inspection runs in the publish job of release-please.yml before the push to nuget.org, so a package
+      # with a missing icon, README, migration script or XML documentation, or with a file nobody meant to ship, fails
+      # here on the pull request first. A new file in a package needs an entry in the script's allowlist.
+      - name: Test the package inspection
+        run: python3 -m unittest discover -s tools/release -p "test_inspect_packages.py"
+
+      - name: Inspect the packages
+        run: python3 tools/release/inspect_packages.py nupkg "$PACK_VERSION"
 
   # Proof that MagicLink.NET runs under Native AOT (ADR-016): the proof app hosts the core through its hosting API
   # (issue #11) on the own PostgreSQL store (issue #2). Publishes it as a native binary, where warnings are errors so any

@@ -6,13 +6,23 @@ Releases are cut by release-please and published to nuget.org and GitHub Contain
 
 1. Conventional commits on `main` make release-please keep a release pull request open, named `chore(main): release X.Y.Z`. Its version comes from the commit types; before 1.0 a breaking change raises the minor, and a `feat` or a `fix` raises the patch, as `bump-minor-pre-major` and `bump-patch-for-minor-pre-major` in `release-please-config.json` say.
 2. Merging that pull request tags `vX.Y.Z` and creates the GitHub release.
-3. The `publish` job of the same workflow checks out the tag, builds and packs with `-p:Version=X.Y.Z`, logs in to nuget.org through Trusted Publishing, and pushes the `.nupkg` files with `--skip-duplicate`.
+3. The `publish` job of the same workflow checks out the tag, builds and packs with `-p:Version=X.Y.Z`, inspects the packages (see [below](#the-package-inspection-before-the-push)), logs in to nuget.org through Trusted Publishing, and pushes the `.nupkg` files with `--skip-duplicate`.
 4. The packages and a CycloneDX SBOM are attached to the GitHub release.
 5. When the NuGet publish succeeded, the `publish-image` and `image-manifest` jobs publish the container image; see [Container image](#container-image).
 
 The publish job runs no tests. The release pull request already passed `ci.yml`, and the tests need that workflow's PostgreSQL and SQL Server services.
 
 A pack without a version supplied on the command line, `-p:Version` or `-p:PackageVersion`, fails on purpose with `MLVERSION001`, and a pack whose assemblies carry another version fails with `MLVERSION002`, so no package ships as 1.0.0 by accident (see `Directory.Build.props`).
+
+### The package inspection before the push
+
+Between the pack and the NuGet login, the `publish` job runs `tools/release/inspect_packages.py` on the packed `.nupkg` files. It fails the job, so nothing is pushed, when the directory does not hold exactly `MagicLink.NET` and `MagicLink.NET.PostgreSql` at the release version, or when a package lacks its metadata, icon, README, DLL with an embedded PDB, XML documentation or, for the PostgreSQL package, the migration scripts under `sql/`. Every file in a package must be on the script's allowlist. The job checks out the script from the commit the workflow runs on, so a republished older tag is checked by the current rules. The `pack` job of `ci.yml` runs the same inspection, and the script's tests, on every pull request.
+
+When it fails, the log lists every problem at once. Do not push the packages by hand. When the package is wrong, fix the cause in the project files or in `Directory.Build.props` and release the next patch version; the tag of the failed release stays, with nothing on nuget.org. When the rule is wrong, fix the script on `main` and dispatch the same version as in [Re-running a publish](#re-running-a-publish). When a package is meant to gain a file or a dependency on another MagicLink package, change the allowlist or `PACKAGES` in the script, and its tests in `tools/release/test_inspect_packages.py`, in the same pull request. To run it locally:
+
+    dotnet pack MagicLink.NET.slnx -c Release -p:Version=0.0.0-local -o artifacts/nupkg
+    python3 tools/release/inspect_packages.py artifacts/nupkg 0.0.0-local
+    python3 -m unittest discover -s tools/release -p "test_inspect_packages.py"
 
 ## Settings that must exist
 
