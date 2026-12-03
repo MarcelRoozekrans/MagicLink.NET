@@ -14,6 +14,13 @@ namespace MagicLink;
 /// own, for example against an API or LDAP, and register it with
 /// <see cref="SignInSourceRegistration.AddMagicLinkSignInSource{TSource}"/>. MagicLink.NET does not start without a
 /// source. A source only reads: it never creates or changes people.
+/// <para>
+/// The sign-in page gives the same answer for every address, and waits until
+/// <see cref="MagicLinkOptions.MinimumAnswerTime"/> has passed before it answers, so the time to answer does not tell
+/// which addresses the source knows. That holds only for a lookup that finishes within that time: a slower one shows in
+/// the time to answer and is logged as a warning, not hidden. Answer known and unknown addresses about as fast, well
+/// within that time, and use a timeout on the source's own calls.
+/// </para>
 /// </remarks>
 public interface ISignInSource
 {

@@ -33,6 +33,7 @@ public sealed class SettingsTests(PostgresDatabase database) : IClassFixture<Pos
         settings["MagicLink:EmailLimitWindow"] = "01:00:00";
         settings["MagicLink:MaxSignInsPerClient"] = "50";
         settings["MagicLink:ClientLimitWindow"] = "00:30:00";
+        settings["MagicLink:MinimumAnswerTime"] = "00:00:01";
         settings["MagicLink:Smtp:UserName"] = "mailer";
         settings["MagicLink:Smtp:Subject"] = "Sign in to Example";
         _host = new HostFactory(settings);
@@ -46,6 +47,7 @@ public sealed class SettingsTests(PostgresDatabase database) : IClassFixture<Pos
         Assert.Equal(TimeSpan.FromHours(1), codes.EmailLimitWindow);
         Assert.Equal(50, codes.MaxSignInsPerClient);
         Assert.Equal(TimeSpan.FromMinutes(30), codes.ClientLimitWindow);
+        Assert.Equal(TimeSpan.FromSeconds(1), codes.MinimumAnswerTime);
         Assert.Equal(2525, smtp.Port);
         Assert.Equal(MagicLinkSmtpSecurity.None, smtp.Security);
         Assert.Equal("mailer", smtp.UserName);

@@ -118,6 +118,7 @@ public sealed class HostedInAnAppTests(HostedInAnAppTests.ExistingApp app) : ICl
             builder.Services.AddMagicLink(server => server.SetIssuer(SignInHosts.MagicLink).AddEphemeralEncryptionKey().AddEphemeralSigningKey())
                 .AddCore(core => core.UsePostgreSql(store => store.ConnectionString = _database.ConnectionString));
             builder.Services.AddMagicLinkSignInSource<StaffSource>();
+            builder.Services.Configure<MagicLinkOptions>(static options => options.MinimumAnswerTime = TimeSpan.Zero);
             builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
 
             _app = builder.Build();

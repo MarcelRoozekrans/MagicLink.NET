@@ -109,8 +109,9 @@ A sender should:
 ## Sending in the background
 
 The sign-in page does not wait for the email. It hands the message to a queue inside the process, and a background
-service sends it, four at a time. A slow or failing mail server delays no answer to the person. The time to answer
-can still depend on the source of who may sign in, which is asked for every address before the email is queued.
+service sends it, four at a time. A slow or failing mail server delays no answer to the person. The answer waits for
+the minimum answer time instead, the same for every address, so the time does not tell whether an email went out; see
+[the same time to answer](sign-in-security.md#the-same-time-to-answer).
 
 A failed send is retried: 3 attempts in all, 2 and then 4 seconds apart with some jitter, and at most 30 seconds per
 attempt. An email still being sent after two minutes is given up. A send that still fails after its retries is logged

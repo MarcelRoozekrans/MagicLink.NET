@@ -25,7 +25,10 @@ public sealed class Browser(IReadOnlyDictionary<string, HttpMessageHandler> host
     }
 
     /// <summary>Sends one request, with this browser's cookies, without following a redirect.</summary>
-    public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request) => SendAbortableAsync(request, TestContext.Current.CancellationToken);
+
+    /// <summary>Sends one request as <see cref="SendAsync"/> does; cancelling <paramref name="abort"/> aborts it, as closing the tab does.</summary>
+    public async Task<HttpResponseMessage> SendAbortableAsync(HttpRequestMessage request, CancellationToken abort)
     {
         var uri = request.RequestUri!;
         lock (_lock)
@@ -40,7 +43,7 @@ public sealed class Browser(IReadOnlyDictionary<string, HttpMessageHandler> host
         }
 
         using var client = new HttpClient(hosts[uri.Host], disposeHandler: false);
-        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        var response = await client.SendAsync(request, abort);
         if (response.Headers.TryGetValues("Set-Cookie", out var setCookies))
         {
             foreach (var setCookie in setCookies)

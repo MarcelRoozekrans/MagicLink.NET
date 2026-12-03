@@ -46,6 +46,64 @@ public sealed class MagicLinkServerTests
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(10_001)]
+    public async Task MagicLink_does_not_start_with_a_minimum_answer_time_below_zero_or_over_10_seconds(int milliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(milliseconds));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("MinimumAnswerTime", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10_000)]
+    public async Task A_minimum_answer_time_of_zero_up_to_10_seconds_is_accepted(int milliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(milliseconds));
+
+        // Validation runs where the start does, before anything connects to the store.
+        var validation = app.Services.GetRequiredService<IOptionsMonitor<MagicLinkOptions>>().CurrentValue;
+
+        Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), validation.MinimumAnswerTime);
+    }
+
+    [Theory]
+    [InlineData(500, 500)]
+    [InlineData(500, 200)]
+    [InlineData(10_000, 5_000)]
+    public async Task MagicLink_does_not_start_with_a_code_lifetime_no_longer_than_the_minimum_answer_time(int floorMilliseconds, int lifetimeMilliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options =>
+        {
+            options.MinimumAnswerTime = TimeSpan.FromMilliseconds(floorMilliseconds);
+            options.CodeLifetime = TimeSpan.FromMilliseconds(lifetimeMilliseconds);
+        });
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("MagicLinkOptions.CodeLifetime must be longer than MagicLinkOptions.MinimumAnswerTime", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(500, 501)]
+    [InlineData(0, 1)]
+    public async Task A_code_lifetime_longer_than_the_minimum_answer_time_or_any_lifetime_without_one_is_accepted(int floorMilliseconds, int lifetimeMilliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options =>
+        {
+            options.MinimumAnswerTime = TimeSpan.FromMilliseconds(floorMilliseconds);
+            options.CodeLifetime = TimeSpan.FromMilliseconds(lifetimeMilliseconds);
+        });
+
+        var options = app.Services.GetRequiredService<IOptionsMonitor<MagicLinkOptions>>().CurrentValue;
+
+        Assert.Equal(TimeSpan.FromMilliseconds(lifetimeMilliseconds), options.CodeLifetime);
+    }
+
+    [Theory]
     [InlineData(null, 587, "Sign-in <signin@example.com>", "Host")]
     [InlineData("smtp.example.com", 0, "signin@example.com", "Port")]
     [InlineData("smtp.example.com", 587, null, "From")]

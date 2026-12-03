@@ -27,10 +27,16 @@ internal sealed partial class HtmlForm(Uri action, IReadOnlyList<KeyValuePair<st
 
     /// <summary>Posts the form with its hidden fields and <paramref name="fields"/>, as pressing its button does.</summary>
     public Task<HttpResponseMessage> SubmitAsync(Browser browser, params (string Name, string Value)[] fields) =>
-        browser.SendAsync(new HttpRequestMessage(HttpMethod.Post, action)
-        {
-            Content = new FormUrlEncodedContent([.. hidden, .. fields.Select(static field => KeyValuePair.Create(field.Name, field.Value))]),
-        });
+        SubmitAbortableAsync(browser, TestContext.Current.CancellationToken, fields);
+
+    /// <summary>Posts the form as <see cref="SubmitAsync"/> does; cancelling <paramref name="abort"/> aborts the request.</summary>
+    public Task<HttpResponseMessage> SubmitAbortableAsync(Browser browser, CancellationToken abort, params (string Name, string Value)[] fields) =>
+        browser.SendAbortableAsync(
+            new HttpRequestMessage(HttpMethod.Post, action)
+            {
+                Content = new FormUrlEncodedContent([.. hidden, .. fields.Select(static field => KeyValuePair.Create(field.Name, field.Value))]),
+            },
+            abort);
 
     [GeneratedRegex("<form method=\"post\" action=\"(?<action>[^\"]*)\">", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex FormTag();
