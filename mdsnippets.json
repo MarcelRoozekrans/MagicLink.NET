@@ -1,0 +1,9 @@
+{
+  "$schema": "https://raw.githubusercontent.com/SimonCropp/MarkdownSnippets/main/schema.json",
+  "Convention": "InPlaceOverwrite",
+  "ExcludeSnippetDirectories": [ "node_modules", "build", ".docusaurus" ],
+  "ExcludeMarkdownDirectories": [ "specs", "adr", "planning", "superpowers", "design", "node_modules", "build", ".docusaurus" ],
+  "LinkFormat": "None",
+  "OmitSnippetLinks": true,
+  "TreatMissingAsWarning": false
+}

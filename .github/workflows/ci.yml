@@ -84,6 +84,18 @@ jobs:
       - name: Build
         run: dotnet build MagicLink.NET.slnx --no-restore -c Release
 
+      # Every C# example in README.md and docs/ comes from samples/MagicLink.NET.Samples.DocsSnippets, which the Build
+      # step compiled. Regenerate the pages and fail when they differ: an example changed without re-running
+      # `dotnet mdsnippets`, or a page was edited by hand.
+      - name: Check the guide examples
+        run: |
+          dotnet tool restore
+          dotnet mdsnippets
+          if ! git diff --exit-code -- README.md docs; then
+            echo "The guide pages differ from samples/MagicLink.NET.Samples.DocsSnippets: run dotnet mdsnippets and commit." >&2
+            exit 1
+          fi
+
       # One Cobertura file per test app; the gate and Codecov merge them.
       - name: Test
         run: >

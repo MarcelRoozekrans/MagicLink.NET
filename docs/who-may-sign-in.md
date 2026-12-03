@@ -29,9 +29,11 @@ Addresses reach the source normalized: trimmed and in lower case.
 
 ## A file in git
 
-```csharp
+<!-- snippet: WhoMaySignIn_File -->
+```cs
 builder.Services.AddMagicLinkSignInFile(options => options.Path = "people.json");
 ```
+<!-- endSnippet -->
 
 In the container image, set `MagicLink__SignInFile__Path`. A relative path is taken from the working directory.
 
@@ -58,7 +60,8 @@ cannot be read, nobody can sign in, and the reason is logged.
 
 ## A database query
 
-```csharp
+<!-- snippet: WhoMaySignIn_Database -->
+```cs
 builder.Services.AddMagicLinkSignInDatabase(NpgsqlFactory.Instance, options =>
 {
     options.ConnectionString = peopleConnectionString;
@@ -69,6 +72,7 @@ builder.Services.AddMagicLinkSignInDatabase(NpgsqlFactory.Instance, options =>
         """;
 });
 ```
+<!-- endSnippet -->
 
 The first argument is the database's ADO.NET provider: `NpgsqlFactory.Instance` for PostgreSQL, or
 `SqlClientFactory.Instance` for SQL Server. In the container image, set `MagicLink__SignInDatabase__ConnectionString`
@@ -105,7 +109,8 @@ This database is separate from the store that holds MagicLink.NET's own data.
 
 Implement `ISignInSource` and register it:
 
-```csharp
+<!-- snippet: WhoMaySignIn_Source -->
+```cs
 public sealed class DirectorySignInSource(DirectoryClient directory) : ISignInSource
 {
     public async ValueTask<SignInAccess> LookUpAsync(string email, CancellationToken cancellationToken)
@@ -114,9 +119,16 @@ public sealed class DirectorySignInSource(DirectoryClient directory) : ISignInSo
         return person is null ? SignInAccess.Refused : SignInAccess.Allowed(person.Groups);
     }
 }
+```
+<!-- endSnippet -->
 
+Register it:
+
+<!-- snippet: WhoMaySignIn_RegisterSource -->
+```cs
 builder.Services.AddMagicLinkSignInSource<DirectorySignInSource>();
 ```
+<!-- endSnippet -->
 
 `DirectoryClient` stands for whatever your source asks. The source is created once for the whole process.
 

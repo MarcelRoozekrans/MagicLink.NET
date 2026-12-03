@@ -1,0 +1,10 @@
+# The guide examples are app code that readers copy, so they stay free of noise a real app does not need.
+
+[*.cs]
+# An ASP.NET Core app has no SynchronizationContext, so ConfigureAwait(false) on every await only clutters the examples.
+dotnet_diagnostic.MA0004.severity = none
+
+# The client registration example is a whole file of the app's own, usings included; a namespace line would sit inside it.
+[ClientRegistration.cs]
+dotnet_diagnostic.CA1050.severity = none
+dotnet_diagnostic.MA0047.severity = none
