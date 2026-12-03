@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
@@ -62,9 +63,7 @@ if (string.IsNullOrWhiteSpace(issuerText) || string.IsNullOrWhiteSpace(clientId)
 
 // The issuer is the base of every address the tool calls. Tokens travel over it, so plain http is only for a server on
 // this machine, such as the hosted sample on http://localhost:5080/.
-if (!Uri.TryCreate(issuerText.EndsWith('/') ? issuerText : issuerText + "/", UriKind.Absolute, out var issuer)
-    || !(string.Equals(issuer.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
-        || (string.Equals(issuer.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) && issuer.IsLoopback)))
+if (!Uri.TryCreate(issuerText.EndsWith('/') ? issuerText : issuerText + "/", UriKind.Absolute, out var issuer) || !IsSafeAddress(issuer))
 {
     await Console.Error.WriteLineAsync($"The issuer must be an https address, or http on localhost: '{issuerText}'.").ConfigureAwait(false);
     return 2;
@@ -220,10 +219,24 @@ static async Task<string> PollForIdTokenAsync(HttpClient http, Uri endpoint, str
     throw new DeviceFlowException("The code expired before it was approved. Run the tool again for a new one.");
 }
 
-static Uri Endpoint(string? value, string name) =>
-    Uri.TryCreate(value, UriKind.Absolute, out var endpoint)
+// An endpoint from discovery: the device code and the tokens travel to it, so it is held to the same rule as the issuer.
+// RFC 8628 requires TLS for both endpoints.
+static Uri Endpoint(string? value, string name)
+{
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var endpoint))
+    {
+        throw new DeviceFlowException($"The discovery document has no {name}; the server does not offer the device flow.");
+    }
+
+    return IsSafeAddress(endpoint)
         ? endpoint
-        : throw new DeviceFlowException($"The discovery document has no {name}; the server does not offer the device flow.");
+        : throw new DeviceFlowException($"The discovery document names {endpoint} as its {name}, which is neither https nor http on localhost. The tool does not send codes or tokens there.");
+}
+
+// https, or plain http only on this machine, such as the hosted sample on http://localhost:5080/.
+static bool IsSafeAddress(Uri address) =>
+    string.Equals(address.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+    || (string.Equals(address.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal) && address.IsLoopback);
 
 static async Task<HttpResponseMessage> PostFormAsync(HttpClient http, Uri endpoint, KeyValuePair<string, string>[] fields, CancellationToken cancellationToken)
 {
@@ -343,6 +356,10 @@ static SocketsHttpHandler CreateHandler(string? caFile)
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.CustomTrustStore.Add(authority);
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+
+        // Only a certificate meant for a TLS server: Build then refuses one whose extended key usage leaves out server
+        // authentication, such as a client certificate from the same authority.
+        chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1", "Server Authentication"));
         return chain.Build(server);
     };
     return handler;

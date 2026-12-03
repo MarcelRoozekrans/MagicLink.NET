@@ -26,6 +26,10 @@ fi
 
 command -v openssl > /dev/null || { echo "openssl is needed; install it first." >&2; exit 1; }
 
+# Every file starts readable by you alone, so the keys and the password are never readable by others, not even
+# briefly. The files the container must read are opened up below, once they are complete.
+umask 077
+
 mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -75,10 +79,10 @@ MagicLink__EncryptionCertificate__Password=$password
 ASPNETCORE_Kestrel__Certificates__Default__Password=$password
 ENV
 
-# The container runs as a user without root rights, which must be able to read the mounted files. The PKCS#12 files
-# are protected by the password in certs.env, which only you can read.
+# The container runs as a user without root rights, which must be able to read the mounted folder and the PKCS#12
+# files; they are protected by the password in certs.env. Docker Compose reads certs.env as you and passes the
+# password as environment variables, so certs.env stays readable by you alone.
 chmod 755 "$out"
 chmod 644 "$out"/*.pfx "$out/ca.crt"
-chmod 600 "$out/certs.env"
 
 echo "Wrote signing.pfx, encryption.pfx, tls.pfx, ca.crt and certs.env to $out."

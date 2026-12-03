@@ -24,10 +24,14 @@ var storeConnectionString = Required(settings, "Store:ConnectionString");
 var signInFile = Path.Combine(builder.Environment.ContentRootPath, Required(settings, "SignInFile:Path"));
 
 // The keys that sign the tokens and encrypt the authorization codes. This sample makes two self-signed certificates in
-// memory at every start, so it needs no secret in the repository and no files. The price: tokens and sessions from an
-// earlier run stop working after a restart, which is fine for a sample. A real deployment loads two long-lived
-// certificates it keeps as secrets, such as PKCS#12 files from a mounted secret, with X509CertificateLoader, and rolls
-// them over by adding the next one before removing the old one.
+// memory at every start, so it needs no secret in the repository and no files. The price, fine for a sample: after a
+// restart, every token from the earlier run stops working, such as access, id and refresh tokens, and an authorization
+// code or device code still in flight, so a sign-in or device approval that spans the restart fails. The session
+// cookies, this app's own and MagicLink.NET's, are protected by ASP.NET Core Data Protection instead, not by these keys:
+// while its key ring persists, by default in the user profile, a cookie from before the restart keeps working, so a
+// browser that signed in then, and is still open, still opens /profile. A real deployment loads two long-lived certificates it keeps as secrets,
+// such as PKCS#12 files from a mounted secret, with X509CertificateLoader, and rolls them over by adding the next one
+// before removing the old one.
 var signingCertificate = CreateDevelopmentCertificate("CN=MagicLink.NET sample signing", X509KeyUsageFlags.DigitalSignature);
 var encryptionCertificate = CreateDevelopmentCertificate("CN=MagicLink.NET sample encryption", X509KeyUsageFlags.KeyEncipherment);
 
@@ -63,9 +67,10 @@ builder.Services.AddMagicLinkSignInFile(options => options.Path = signInFile);
 builder.Services.Configure<MagicLinkSmtpOptions>(settings.GetSection("Smtp"));
 
 // Registers the applications that may sign people in: this app's own pages, and a command-line tool that uses the
-// device flow. Added after the store, so the store's migrations have run when it starts.
+// device flow. Added after the store, so the store's migrations have run when it starts. The web client's redirect URI
+// is this instance's address, so run one address per database: see SampleClientRegistration.
 builder.Services.AddHostedService(services => new SampleClientRegistration(
-    services, new Uri(issuer, "signin-oidc"), services.GetRequiredService<ILogger<SampleClientRegistration>>()));
+    services, storeConnectionString, new Uri(issuer, "signin-oidc"), services.GetRequiredService<ILogger<SampleClientRegistration>>()));
 
 // From here on it is the app's own sign-in, the same as against any other OpenID Connect provider. Its session is a
 // cookie of its own; MagicLink.NET's session cookie and OpenIddict's scheme are never the app's default.

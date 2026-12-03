@@ -119,10 +119,18 @@ dotnet run --project samples/MagicLink.NET.Samples.Hosted
 3. You land on the profile page, which shows `ann@example.com` and the groups `admins` and `developers`.
 
 It runs on plain `http://localhost`, so it needs no certificate. The browser must accept Secure cookies from
-`http://localhost`, as Chromium does; a real deployment serves https. Its signing and encryption keys are made anew at
-every start, so a restart signs everyone out. Its settings are in its
+`http://localhost`, as Chromium does; a real deployment serves https. Its settings are in its
 [appsettings.json](MagicLink.NET.Samples.Hosted/appsettings.json), each overridable by an environment variable with the
 container's names, such as `MagicLink__Store__ConnectionString` or `MagicLink__Smtp__Host`.
+
+Its signing and encryption keys are made anew at every start. After a restart, the tokens of the earlier run no longer
+work, and a sign-in or device approval that was under way fails and has to start again. The session cookies are
+protected by ASP.NET Core Data Protection, whose keys persist in your user profile by default, so a browser that signed
+in before the restart, and is still open, still opens `/profile`.
+
+Run one address per database. The web client's redirect URI is the address of the instance that started last, so a
+second instance on another port with the same database takes the client over, and the first can no longer sign anyone
+in. Several instances behind one address share a database fine.
 
 The hosted sample registers a device-flow client too, so the command-line tool also signs in against it:
 
