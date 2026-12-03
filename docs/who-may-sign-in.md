@@ -136,6 +136,10 @@ builder.Services.AddMagicLinkSignInSource<DirectorySignInSource>();
 * Return `SignInAccess.Allowed(groups)` for an address that may sign in. A group listed twice counts once, and an empty
   or blank group name is refused with an exception.
 * **Throw when the source cannot answer**, so that nobody signs in on a guess.
+* **Answer known and unknown addresses about as fast**, well within `MinimumAnswerTime`, 500 ms by default. The sign-in
+  page waits that long for every address, which hides a look-up that finishes within it. A slower look-up shows in the
+  time to answer and is logged as a warning, not hidden, so give the source's own calls a timeout. See
+  [the same time to answer](sign-in-security.md#the-same-time-to-answer).
 
 ## The groups claim
 

@@ -207,6 +207,9 @@ public class SignInHosts : IAsyncLifetime
         builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Logging.AddProvider(Logs);
+
+        // The minimum answer time has tests of its own, on a clock they move; here it would only slow every sign-in down.
+        builder.Services.Configure<MagicLinkOptions>(static options => options.MinimumAnswerTime = TimeSpan.Zero);
         if (MaxEmailsPerAddress is { } maxEmails)
         {
             builder.Services.Configure<MagicLinkOptions>(options => options.MaxEmailsPerAddress = maxEmails);

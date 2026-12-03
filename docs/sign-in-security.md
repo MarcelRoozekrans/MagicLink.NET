@@ -2,7 +2,7 @@
 id: sign-in-security
 title: Sign-in security
 sidebar_position: 6
-description: Why opening the sign-in link never signs anyone in, how the button and the code work, the per-address and per-client limits, the code's lifetime and attempts, and the same answer for unknown addresses.
+description: Why opening the sign-in link never signs anyone in, how the button and the code work, the per-address and per-client limits, the code's lifetime and attempts, and the same answer, in the same time, for unknown addresses.
 ---
 
 # Sign-in security
@@ -52,10 +52,32 @@ An address the source of who may sign in does not know gets no email and no sess
 as for a known address and the same code page, so the answer itself does not tell which addresses exist. MagicLink.NET
 logs the refusal for the operator, without the address.
 
-The email goes out in the background, so the mail server does not slow the answer. The time to answer can still
-depend on the source: MagicLink.NET asks it about every address before it answers, and nothing evens out a look-up
-that takes longer for a known address than for an unknown one, or the other way round. Choose or write a source whose
-look-up takes about as long either way.
+### The same time to answer
+
+The work behind the answer differs per address: the source of who may sign in may take longer for an address it knows,
+and a known address gets a sign-in request with an email. The email goes out in the background, so the mail server
+does not slow the answer, but the rest would still show in the time to answer. So MagicLink.NET answers a typed
+address only once a minimum answer time has passed, for every address: known or not, and over a limit or not.
+
+| Setting | Container variable | Default | What it sets |
+| --- | --- | --- | --- |
+| `MinimumAnswerTime` | `MagicLink__MinimumAnswerTime` | `00:00:00.500` | The least time the sign-in page takes to answer a typed address. `00:00:00` turns it off; at most `00:00:10`. |
+
+<!-- snippet: SignInSecurity_MinimumAnswerTime -->
+```cs
+builder.Services.Configure<MagicLinkOptions>(options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(500));
+```
+<!-- endSnippet -->
+
+* The wait runs alongside the work, so the answer takes as long as the slower of the two, not their sum.
+* It hides only work that fits within it. A sign-in start that takes longer is answered when its work is done, and
+  MagicLink.NET logs a warning with the request id and the time it took, never the address. Such a warning means the
+  source's look-up can show in the time to answer: make it faster, or raise `MinimumAnswerTime` above the time it
+  usually takes.
+* A client over its limit, see below, is not looked up in the source at all, so the limit also caps how many addresses
+  one machine can time.
+* A form that fails its antiforgery check, or an address that is not an email address, is answered at once: that answer
+  does not depend on who may sign in.
 
 ## Per-address and per-client limits
 
@@ -91,7 +113,8 @@ builder.Services.Configure<MagicLinkOptions>(options =>
 * Both limits are counted in memory, per process. With several processes behind a load balancer, each one allows that
   many.
 
-Every setting must be positive; MagicLink.NET does not start otherwise.
+Every setting must be positive; MagicLink.NET does not start otherwise. A client over its limit is not looked up in
+the source of who may sign in.
 
 ### The client's address behind a proxy
 

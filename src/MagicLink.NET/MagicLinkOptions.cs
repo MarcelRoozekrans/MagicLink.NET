@@ -41,4 +41,17 @@ public sealed class MagicLinkOptions
     /// The sliding window <see cref="MaxSignInsPerClient"/> counts in. Defaults to 15 minutes.
     /// </summary>
     public TimeSpan ClientLimitWindow { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// The least time the sign-in page takes to answer when a person types an email address, for every address: known
+    /// or not, and over a limit or not. Defaults to 500 milliseconds. Zero turns it off; it can be at most 10 seconds.
+    /// </summary>
+    /// <remarks>
+    /// The answer is the same for every address, but the work behind it is not: the source of who may sign in may take
+    /// longer for an address it knows, and a known address gets an email. Waiting until this time has passed hides that
+    /// difference, as long as the work fits within it; the answer then takes as long as the slower of the two, not their
+    /// sum. A start that takes longer is answered when its work is done and is logged as a warning, so set this above
+    /// the time the source usually takes.
+    /// </remarks>
+    public TimeSpan MinimumAnswerTime { get; set; } = TimeSpan.FromMilliseconds(500);
 }

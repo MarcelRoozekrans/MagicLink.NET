@@ -17,4 +17,11 @@ internal static class SignInSecurity
         });
         #endregion
     }
+
+    public static void MinimumAnswerTime(WebApplicationBuilder builder)
+    {
+        #region SignInSecurity_MinimumAnswerTime
+        builder.Services.Configure<MagicLinkOptions>(options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(500));
+        #endregion
+    }
 }

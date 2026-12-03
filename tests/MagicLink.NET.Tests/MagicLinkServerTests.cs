@@ -46,6 +46,31 @@ public sealed class MagicLinkServerTests
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(10_001)]
+    public async Task MagicLink_does_not_start_with_a_minimum_answer_time_below_zero_or_over_10_seconds(int milliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(milliseconds));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("MinimumAnswerTime", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10_000)]
+    public async Task A_minimum_answer_time_of_zero_up_to_10_seconds_is_accepted(int milliseconds)
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), options => options.MinimumAnswerTime = TimeSpan.FromMilliseconds(milliseconds));
+
+        // Validation runs where the start does, before anything connects to the store.
+        var validation = app.Services.GetRequiredService<IOptionsMonitor<MagicLinkOptions>>().CurrentValue;
+
+        Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), validation.MinimumAnswerTime);
+    }
+
+    [Theory]
     [InlineData(null, 587, "Sign-in <signin@example.com>", "Host")]
     [InlineData("smtp.example.com", 0, "signin@example.com", "Port")]
     [InlineData("smtp.example.com", 587, null, "From")]

@@ -72,6 +72,21 @@ public sealed class StartupTests : IDisposable
         Assert.Contains("private key", error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("-00:00:01")]
+    [InlineData("00:00:11")]
+    public void A_minimum_answer_time_out_of_range_stops_the_host_and_is_named(string value)
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:MinimumAnswerTime"] = value;
+
+        using var factory = new HostFactory(settings);
+        var error = Assert.ThrowsAny<Exception>(() => factory.Services);
+
+        // Checked by MagicLink.NET's own options validation when the server starts, as its other limits are.
+        Assert.Contains("MinimumAnswerTime", error.Message, StringComparison.Ordinal);
+    }
+
     private static string StartFailure(Dictionary<string, string?> settings)
     {
         using var factory = new HostFactory(settings);

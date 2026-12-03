@@ -10,6 +10,9 @@ namespace MagicLink;
 /// <summary>Registers MagicLink.NET's OpenID Connect server on OpenIddict.</summary>
 internal static class MagicLinkServer
 {
+    /// <summary>The longest <see cref="MagicLinkOptions.MinimumAnswerTime"/>: beyond it a person would think the page hangs.</summary>
+    private static readonly TimeSpan MaxMinimumAnswerTime = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Adds the OpenID Connect server: the authorization code flow with PKCE for browser sign-in, the device
     /// authorization grant for command-line tools, refresh tokens for applications that ask for <c>offline_access</c>,
@@ -47,6 +50,9 @@ internal static class MagicLinkServer
             .Validate(static options => options.EmailLimitWindow > TimeSpan.Zero, "MagicLinkOptions.EmailLimitWindow must be positive.")
             .Validate(static options => options.MaxSignInsPerClient > 0, "MagicLinkOptions.MaxSignInsPerClient must be at least 1.")
             .Validate(static options => options.ClientLimitWindow > TimeSpan.Zero, "MagicLinkOptions.ClientLimitWindow must be positive.")
+            .Validate(
+                static options => options.MinimumAnswerTime >= TimeSpan.Zero && options.MinimumAnswerTime <= MaxMinimumAnswerTime,
+                "MagicLinkOptions.MinimumAnswerTime must be at least 0, which turns it off, and at most 10 seconds.")
             .Validate<IServiceProviderIsService>(
                 static (_, services) => services.IsService(typeof(ISignInSource)),
                 "MagicLink.NET needs a source of who may sign in, for example a file with AddMagicLinkSignInFile: without one it cannot tell who may sign in.")
