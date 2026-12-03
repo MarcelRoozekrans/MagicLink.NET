@@ -109,10 +109,13 @@ migrations have run first:
 using Npgsql;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
-using static OpenIddict.Abstractions.OpenIddictExceptions;
 
-public sealed class ClientRegistration(IServiceProvider services) : IHostedService
+public sealed class ClientRegistration(IServiceProvider services, string storeConnectionString) : IHostedService
 {
+    // The advisory lock's key: any 64-bit number of your own that no other code locks on in this database. This one
+    // spells "MYAPPCL1" in ASCII. MagicLink.NET's store takes a lock of its own for its migrations, under another key.
+    private const long RegistrationLock = 0x4D59_4150_5043_4C31L;
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var client = new OpenIddictApplicationDescriptor
@@ -131,25 +134,32 @@ public sealed class ClientRegistration(IServiceProvider services) : IHostedServi
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         };
 
-        // Several instances may start together. The one that loses the race gets a ConcurrencyException on the update
-        // or a unique violation on the insert, reads the client again, and finds it already registered.
-        for (var attempt = 1; ; attempt++)
+        // Several instances may start together. Two that both find no client would both try to add it, and the second
+        // fails: OpenIddict refuses a duplicate client id before it writes. A PostgreSQL advisory lock lets one instance
+        // look up and write at a time. The lock belongs to this connection's session, so the connection stays open until
+        // the lock is released. Release it explicitly: with connection pooling, closing the connection does not end its
+        // session right away.
+        await using var connection = new NpgsqlConnection(storeConnectionString);
+        await connection.OpenAsync(cancellationToken);
+        await ExecuteAsync(connection, "SELECT pg_advisory_lock(@key)", cancellationToken);
+        try
         {
-            try
-            {
-                await RegisterAsync(client, cancellationToken);
-                return;
-            }
-            catch (Exception exception) when (attempt < 3 && IsLostRace(exception))
-            {
-            }
+            await RegisterAsync(client, cancellationToken);
+        }
+        finally
+        {
+            await ExecuteAsync(connection, "SELECT pg_advisory_unlock(@key)", CancellationToken.None);
         }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private static bool IsLostRace(Exception exception) =>
-        exception is ConcurrencyException or PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("key", RegistrationLock);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 
     private async Task RegisterAsync(OpenIddictApplicationDescriptor client, CancellationToken cancellationToken)
     {
@@ -166,13 +176,18 @@ public sealed class ClientRegistration(IServiceProvider services) : IHostedServi
             await manager.UpdateAsync(existing, client, cancellationToken);
         }
     }
+
 }
 
-builder.Services.AddHostedService<ClientRegistration>();
+builder.Services.AddHostedService(services => new ClientRegistration(services, storeConnectionString));
 ```
 
-The container image avoids the race in another way: it takes a PostgreSQL advisory lock around its registration, so
-only one instance registers at a time. Either works; retrying needs no extra connection.
+The lock goes around both the lookup and the write. Retrying on a lost race is harder to get right: besides a
+`ConcurrencyException` on the update or a unique violation on the insert, the instance that loses gets OpenIddict's
+`ValidationException` for a duplicate client id, which looks like any other invalid client. The container image takes
+the same kind of lock around its registration, so only one instance registers at a time. The
+[hosted sample](https://github.com/MarcelRoozekrans/MagicLink.NET/blob/main/samples/MagicLink.NET.Samples.Hosted/SampleClientRegistration.cs)
+registers two clients this way.
 
 The permissions match what the container image gives a client from its settings:
 
