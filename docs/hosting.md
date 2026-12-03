@@ -8,11 +8,11 @@ description: Host MagicLink.NET in an existing ASP.NET Core app with AddMagicLin
 # Hosting in an ASP.NET Core app
 
 An existing ASP.NET Core app hosts MagicLink.NET with a few calls. The app keeps its own authentication and pages:
-MagicLink.NET adds an OIDC provider next to them.
+MagicLink.NET adds an OIDC provider next to them. Its options and interfaces, such as `MagicLinkSmtpOptions`, are in the
+namespace `MagicLink`.
 
-```csharp
-using MagicLink;
-
+<!-- snippet: Hosting_AddMagicLink -->
+```cs
 builder.Services.AddMagicLink(server => server
         .SetIssuer(new Uri("https://signin.example.com/"))
         .AddSigningCertificate(signing)
@@ -28,6 +28,7 @@ builder.Services.Configure<MagicLinkSmtpOptions>(smtp =>
 var app = builder.Build();
 app.MapMagicLink();
 ```
+<!-- endSnippet -->
 
 ## AddMagicLink
 
@@ -52,7 +53,8 @@ OpenIddict's default of 14 days, and `SetRefreshTokenLifetime` changes that.
 
 ## The store: AddCore and UsePostgreSql
 
-```csharp
+<!-- snippet: Hosting_Store -->
+```cs
 .AddCore(core => core.UsePostgreSql(store =>
 {
     store.ConnectionString = storeConnectionString;
@@ -60,6 +62,7 @@ OpenIddict's default of 14 days, and `SetRefreshTokenLifetime` changes that.
     store.PruneExpiredData = true;         // the default
 }));
 ```
+<!-- endSnippet -->
 
 `UsePostgreSql` comes from the `MagicLink.NET.PostgreSql` package. It keeps OpenIddict's applications, authorizations,
 scopes and tokens in PostgreSQL, without Entity Framework Core, in the schema `magiclink`. The sign-in requests live
@@ -105,7 +108,8 @@ its own for this: the app registers its clients through OpenIddict's `IOpenIddic
 in the PostgreSQL store. A hosted service that runs at start does it; register it after the store, so the store's
 migrations have run first:
 
-```csharp
+<!-- snippet: Hosting_ClientRegistration -->
+```cs
 using Npgsql;
 using OpenIddict.Abstractions;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -176,11 +180,17 @@ public sealed class ClientRegistration(IServiceProvider services, string storeCo
             await manager.UpdateAsync(existing, client, cancellationToken);
         }
     }
-
 }
+```
+<!-- endSnippet -->
 
+Register it:
+
+<!-- snippet: Hosting_RegisterClients -->
+```cs
 builder.Services.AddHostedService(services => new ClientRegistration(services, storeConnectionString));
 ```
+<!-- endSnippet -->
 
 The lock goes around both the lookup and the write. Retrying on a lost race is harder to get right: besides a
 `ConcurrencyException` on the update or a unique violation on the insert, the instance that loses gets OpenIddict's
@@ -216,16 +226,17 @@ keeps the keys on the machine, so a new container or another instance cannot rea
 protected: sessions end and an open sign-in page fails with 400.
 
 To keep the key ring in the store, shared by every instance on the same database, add `PersistKeysToMagicLinkStore`
-from the `MagicLink.NET.PostgreSql` package, with a certificate to encrypt the keys:
+from the `MagicLink.NET.PostgreSql` package, in the namespace `Microsoft.AspNetCore.DataProtection`, with a certificate
+to encrypt the keys:
 
-```csharp
-using Microsoft.AspNetCore.DataProtection;
-
+<!-- snippet: Hosting_DataProtection -->
+```cs
 builder.Services.AddDataProtection()
     .SetApplicationName("my-app")
     .PersistKeysToMagicLinkStore()
     .ProtectKeysWithCertificate(keyEncryptionCertificate);
 ```
+<!-- endSnippet -->
 
 It needs `UsePostgreSql`, and keeps the keys in table `magiclink.data_protection_keys`, which the store's migrations
 create. Every instance needs the same application name and the same certificate. Without `ProtectKeysWithCertificate`
@@ -256,9 +267,11 @@ Register one of these. There is one source: the one registered last replaces any
 The default sender uses SMTP with the settings in `MagicLinkSmtpOptions`. Register your own `ISignInMessageSender` to
 replace it, before or after `AddMagicLink`:
 
-```csharp
+<!-- snippet: Hosting_MailSender -->
+```cs
 builder.Services.AddSingleton<ISignInMessageSender, MyMailServiceSender>();
 ```
+<!-- endSnippet -->
 
 The SMTP settings are then not needed and not checked. [The sign-in email](sign-in-email.md) covers both.
 
@@ -266,13 +279,15 @@ The SMTP settings are then not needed and not checked. [The sign-in email](sign-
 
 The sign-in limits and the code's lifetime are in `MagicLinkOptions`:
 
-```csharp
+<!-- snippet: Hosting_Limits -->
+```cs
 builder.Services.Configure<MagicLinkOptions>(options =>
 {
     options.CodeLifetime = TimeSpan.FromMinutes(10);
     options.MaxCodeAttempts = 5;
 });
 ```
+<!-- endSnippet -->
 
 [Sign-in security](sign-in-security.md) lists every setting and its default.
 
@@ -287,7 +302,8 @@ proxy.
 `CheckSignInCommand.TryRunAsync` runs the `check-sign-in` command on a built host. An app can run it when its arguments
 start with `check-sign-in`, as the container image does:
 
-```csharp
+<!-- snippet: Hosting_CheckSignIn -->
+```cs
 var app = builder.Build();
 
 if (await CheckSignInCommand.TryRunAsync(app.Services, args, Console.Out, CancellationToken.None) is { } exitCode)
@@ -299,6 +315,7 @@ app.MapMagicLink();
 await app.RunAsync();
 return 0;
 ```
+<!-- endSnippet -->
 
 It returns `null` for any other arguments. See [Who may sign in](who-may-sign-in.md#checking-an-address) for its
 output and exit codes.

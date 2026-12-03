@@ -48,7 +48,8 @@ data: applications, authorizations, tokens and scopes.
 
 ## A minimal host
 
-```csharp
+<!-- snippet: GettingStarted_MinimalHost -->
+```cs
 using MagicLink;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -69,6 +70,7 @@ var app = builder.Build();
 app.MapMagicLink();
 app.Run();
 ```
+<!-- endSnippet -->
 
 Here `signing` and `encryption` are `X509Certificate2` certificates with their private keys, and
 `storeConnectionString` points at the PostgreSQL database for the store. The file `people.json` lists who may sign in:

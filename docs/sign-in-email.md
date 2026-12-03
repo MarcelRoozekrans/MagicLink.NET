@@ -14,7 +14,8 @@ register instead.
 
 Set the SMTP server in `MagicLinkSmtpOptions`:
 
-```csharp
+<!-- snippet: SignInEmail_Smtp -->
+```cs
 builder.Services.Configure<MagicLinkSmtpOptions>(smtp =>
 {
     smtp.Host = "smtp.example.com";
@@ -25,6 +26,7 @@ builder.Services.Configure<MagicLinkSmtpOptions>(smtp =>
     smtp.From = "Sign-in <signin@example.com>";
 });
 ```
+<!-- endSnippet -->
 
 In the container image the same settings are `MagicLink__Smtp__Host`, `MagicLink__Smtp__Port` and so on.
 
@@ -64,7 +66,8 @@ on the page, or to type the code there, and says until when the link and the cod
 Implement `ISignInMessageSender` to send the email another way, for example through a mail service with an API, or to
 keep the messages in a test:
 
-```csharp
+<!-- snippet: SignInEmail_Sender -->
+```cs
 public sealed class MailServiceSender(MailServiceClient client) : ISignInMessageSender
 {
     public async ValueTask SendAsync(SignInMessage message, CancellationToken cancellationToken)
@@ -72,9 +75,16 @@ public sealed class MailServiceSender(MailServiceClient client) : ISignInMessage
         await client.SendAsync(message.Email, message.Link, message.Code, message.ExpiresAt, cancellationToken);
     }
 }
+```
+<!-- endSnippet -->
 
+Register it:
+
+<!-- snippet: SignInEmail_RegisterSender -->
+```cs
 builder.Services.AddSingleton<ISignInMessageSender, MailServiceSender>();
 ```
+<!-- endSnippet -->
 
 `MailServiceClient` stands for your mail service's client. Registering a sender replaces the SMTP one, before or after
 `AddMagicLink`, and the SMTP settings are then not checked.

@@ -21,7 +21,8 @@ A small identity provider for .NET that signs people in with a link or a short c
 
 ## Hosting it in an ASP.NET Core app
 
-```csharp
+<!-- snippet: Hosting_AddMagicLink -->
+```cs
 builder.Services.AddMagicLink(server => server
         .SetIssuer(new Uri("https://signin.example.com/"))
         .AddSigningCertificate(signing)
@@ -37,6 +38,7 @@ builder.Services.Configure<MagicLinkSmtpOptions>(smtp =>
 var app = builder.Build();
 app.MapMagicLink();
 ```
+<!-- endSnippet -->
 
 `MagicLink.NET.PostgreSql` holds OpenIddict's data. Registering the applications that may sign people in, replacing the source of who may sign in or the SMTP sender, and the container image's settings are in the guides.
 

@@ -71,7 +71,8 @@ the same answer as always, but no email goes out, and MagicLink.NET logs it.
 
 In an app, set them in `MagicLinkOptions`:
 
-```csharp
+<!-- snippet: SignInSecurity_Limits -->
+```cs
 builder.Services.Configure<MagicLinkOptions>(options =>
 {
     options.MaxEmailsPerAddress = 5;
@@ -80,6 +81,7 @@ builder.Services.Configure<MagicLinkOptions>(options =>
     options.ClientLimitWindow = TimeSpan.FromMinutes(15);
 });
 ```
+<!-- endSnippet -->
 
 * The per-address limit counts every email that went into the queue, also one whose sending later fails. A sign-in
   that gets no email, for an unknown address or over a limit, does not count against the address.

@@ -17,7 +17,8 @@ Everything here is for development. The [Hosting](https://marcelroozekrans.githu
 deployment needs.
 
 `MagicLink.NET.AotProof` in this folder is not a sample: it is the app CI publishes with Native AOT to prove that
-MagicLink.NET runs as a native binary.
+MagicLink.NET runs as a native binary. `MagicLink.NET.Samples.DocsSnippets` is not one either: it holds the code
+examples of the guides, which `dotnet mdsnippets` writes into the pages.
 
 ## What you need
 
