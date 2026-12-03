@@ -53,6 +53,9 @@ internal static class MagicLinkServer
             .Validate(
                 static options => options.MinimumAnswerTime >= TimeSpan.Zero && options.MinimumAnswerTime <= MaxMinimumAnswerTime,
                 "MagicLinkOptions.MinimumAnswerTime must be at least 0, which turns it off, and at most 10 seconds.")
+            .Validate(
+                static options => options.MinimumAnswerTime <= TimeSpan.Zero || options.CodeLifetime > options.MinimumAnswerTime,
+                "MagicLinkOptions.CodeLifetime must be longer than MagicLinkOptions.MinimumAnswerTime, the time the sign-in page waits before it answers.")
             .Validate<IServiceProviderIsService>(
                 static (_, services) => services.IsService(typeof(ISignInSource)),
                 "MagicLink.NET needs a source of who may sign in, for example a file with AddMagicLinkSignInFile: without one it cannot tell who may sign in.")

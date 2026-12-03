@@ -6,7 +6,8 @@ namespace MagicLink;
 public sealed class MagicLinkOptions
 {
     /// <summary>
-    /// How long the short code in a sign-in email stays valid. Defaults to 10 minutes.
+    /// How long the short code in a sign-in email stays valid, counted from when the sign-in page answers. Defaults to
+    /// 10 minutes. It must be longer than <see cref="MinimumAnswerTime"/>.
     /// </summary>
     public TimeSpan CodeLifetime { get; set; } = TimeSpan.FromMinutes(10);
 
@@ -44,7 +45,8 @@ public sealed class MagicLinkOptions
 
     /// <summary>
     /// The least time the sign-in page takes to answer when a person types an email address, for every address: known
-    /// or not, and over a limit or not. Defaults to 500 milliseconds. Zero turns it off; it can be at most 10 seconds.
+    /// or not, and over a limit or not. Defaults to 500 milliseconds. Zero turns it off; it can be at most 10 seconds,
+    /// and must be shorter than <see cref="CodeLifetime"/>.
     /// </summary>
     /// <remarks>
     /// The answer is the same for every address, but the work behind it is not: the source of who may sign in may take

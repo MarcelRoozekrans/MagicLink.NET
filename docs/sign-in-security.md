@@ -41,7 +41,7 @@ shown in two groups such as `ABCD-EFGH`, from letters and digits that are hard t
 
 | Setting | Container variable | Default | What it sets |
 | --- | --- | --- | --- |
-| `CodeLifetime` | `MagicLink__CodeLifetime` | `00:10:00` | How long the link and the code work. |
+| `CodeLifetime` | `MagicLink__CodeLifetime` | `00:10:00` | How long the link and the code work, from when the sign-in page answers. Must be longer than `MinimumAnswerTime`. |
 | `MaxCodeAttempts` | `MagicLink__MaxCodeAttempts` | `5` | How many times a code may be tried before the sign-in request stops working. |
 
 Attempts are counted exactly, also when guesses arrive at the same time.
@@ -61,7 +61,7 @@ address only once a minimum answer time has passed, for every address: known or 
 
 | Setting | Container variable | Default | What it sets |
 | --- | --- | --- | --- |
-| `MinimumAnswerTime` | `MagicLink__MinimumAnswerTime` | `00:00:00.500` | The least time the sign-in page takes to answer a typed address. `00:00:00` turns it off; at most `00:00:10`. |
+| `MinimumAnswerTime` | `MagicLink__MinimumAnswerTime` | `00:00:00.500` | The least time the sign-in page takes to answer a typed address. `00:00:00` turns it off; at most `00:00:10`, and shorter than `CodeLifetime`. |
 
 <!-- snippet: SignInSecurity_MinimumAnswerTime -->
 ```cs
@@ -71,9 +71,11 @@ builder.Services.Configure<MagicLinkOptions>(options => options.MinimumAnswerTim
 
 * The wait runs alongside the work, so the answer takes as long as the slower of the two, not their sum.
 * It hides only work that fits within it. A sign-in start that takes longer is answered when its work is done, and
-  MagicLink.NET logs a warning with the request id and the time it took, never the address. Such a warning means the
-  source's look-up can show in the time to answer: make it faster, or raise `MinimumAnswerTime` above the time it
+  MagicLink.NET logs a warning with the request id and the time the work took, never the address. Such a warning means
+  the source's look-up can show in the time to answer: make it faster, or raise `MinimumAnswerTime` above the time it
   usually takes.
+* The code and the link last `CodeLifetime` from when the answer goes out, not from when the work started, so the
+  wait takes nothing off the time the person has.
 * A client over its limit, see below, is not looked up in the source at all, so the limit also caps how many addresses
   one machine can time.
 * A form that fails its antiforgery check, or an address that is not an email address, is answered at once: that answer

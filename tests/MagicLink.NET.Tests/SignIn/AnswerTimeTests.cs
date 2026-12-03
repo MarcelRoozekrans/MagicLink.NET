@@ -82,6 +82,60 @@ public sealed class AnswerTimeTests(AnswerTimeHosts hosts) : IClassFixture<Answe
     }
 
     [Fact]
+    public async Task Work_that_fits_within_the_minimum_is_not_logged_however_late_the_wait_ends()
+    {
+        hosts.ClientAddress = null;
+        hosts.HoldSlowLookUp();
+        var answer = await StartAsync(hosts.NewBrowser(), AnswerTimeHosts.SlowPerson);
+        var read = hosts.TimestampsRead;
+
+        // The work takes 20 ms; only once it is measured does the clock move on, in one step to 1 ms past the minimum.
+        hosts.Time.Advance(TimeSpan.FromMilliseconds(20));
+        hosts.AnswerSlowLookUp();
+        while (hosts.TimestampsRead == read)
+        {
+            await Task.Delay(10, Cancel);
+        }
+
+        hosts.Time.Advance(AnswerTimeHosts.MinimumAnswerTime - TimeSpan.FromMilliseconds(19));
+        using var response = await answer.WaitAsync(Patience, Cancel);
+
+        Assert.Equal(HttpStatusCode.SeeOther, response.StatusCode);
+        Assert.Null(await hosts.NextHandledAsync());
+        Assert.DoesNotContain(hosts.Logs.Entries, entry =>
+            entry.Message.Contains("minimum answer time", StringComparison.Ordinal)
+            && entry.Message.Contains(RequestId(response), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_code_lasts_its_whole_lifetime_from_the_answer()
+    {
+        hosts.ClientAddress = null;
+        var lifetime = new MagicLinkOptions().CodeLifetime;
+
+        // The cookie's expiry is to the second. Starting at .600 of a second puts the answer, 500 ms later, in the next
+        // second, so an expiry counted from the start shows up one second short.
+        var second = TimeSpan.TicksPerSecond;
+        hosts.Time.Advance(TimeSpan.FromTicks((((6 * second / 10) - (hosts.Time.GetUtcNow().Ticks % second)) + second) % second));
+        var browser = hosts.NewBrowser();
+        using var started = await AnswerAsync(await StartAsync(browser, AnswerTimeHosts.KnownPerson));
+        var answeredAt = hosts.Time.GetUtcNow();
+        var email = await hosts.EmailOfAsync(RequestId(started));
+
+        Assert.Equal(answeredAt + lifetime, email.ExpiresAt);
+        var expiresAt = answeredAt + lifetime;
+        Assert.Equal(expiresAt.AddTicks(-(expiresAt.Ticks % second)), CookieExpiry(started));
+
+        // The request was created when the start began; the person got the answer a minimum answer time later.
+        hosts.Time.Advance(lifetime - TimeSpan.FromMilliseconds(1));
+        using var confirmed = await SignInFlow.TypeCodeAsync(browser, email.Code);
+
+        Assert.Equal(HttpStatusCode.Redirect, confirmed.StatusCode);
+        Assert.Equal("/done", confirmed.Headers.Location!.OriginalString);
+        Assert.Null(await hosts.NextHandledAsync());
+    }
+
+    [Fact]
     public async Task A_source_that_cannot_answer_gives_the_error_page_after_the_minimum_answer_time()
     {
         hosts.ClientAddress = null;
@@ -174,6 +228,14 @@ public sealed class AnswerTimeTests(AnswerTimeHosts hosts) : IClassFixture<Answe
                 return cookie[..equals] + "=<" + (end - equals - 1) + ">" + attributes;
             }).Order(StringComparer.Ordinal)]
             : [];
+
+    /// <summary>When the binding cookie the answer sets expires, to the second.</summary>
+    private static DateTimeOffset CookieExpiry(HttpResponseMessage response)
+    {
+        var cookie = response.Headers.GetValues("Set-Cookie").Single(static cookie => cookie.StartsWith(SignInRequest.BindingCookie + "=", StringComparison.Ordinal));
+        var expires = cookie.Split(';').Select(static part => part.Trim()).Single(static part => part.StartsWith("expires=", StringComparison.OrdinalIgnoreCase));
+        return DateTimeOffset.Parse(expires["expires=".Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal);
+    }
 
     /// <summary>The sign-in request named by the binding cookie the answer sets.</summary>
     private static string RequestId(HttpResponseMessage response)

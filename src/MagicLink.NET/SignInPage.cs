@@ -96,32 +96,37 @@ internal static partial class SignInPage
         var options = services.GetRequiredService<IOptions<MagicLinkOptions>>().Value;
         var time = services.GetRequiredService<TimeProvider>();
         var startedAt = time.GetTimestamp();
+        var answeredAt = time.GetUtcNow() + options.MinimumAnswerTime;
         var floor = options.MinimumAnswerTime > TimeSpan.Zero
             ? Task.Delay(options.MinimumAnswerTime, time, context.RequestAborted)
             : Task.CompletedTask;
         string? requestId = null;
         try
         {
-            requestId = await StartRequestAsync(context, typed, returnUrl, options).ConfigureAwait(false);
+            requestId = await StartRequestAsync(context, typed, returnUrl, options, answeredAt).ConfigureAwait(false);
         }
         finally
         {
+            // The work alone, not the wait: work that fits within the minimum answer time is hidden by it, however late
+            // the wait itself ends.
+            var worked = time.GetElapsedTime(startedAt);
+
             // An aborted request ends the wait early; that ending is no failure of its own.
             await floor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            var elapsed = time.GetElapsedTime(startedAt);
-            if (options.MinimumAnswerTime > TimeSpan.Zero && elapsed > options.MinimumAnswerTime)
+            if (options.MinimumAnswerTime > TimeSpan.Zero && worked > options.MinimumAnswerTime)
             {
                 var logger = Logger(context);
-                SlowerThanMinimum(logger, requestId ?? "none", elapsed, options.MinimumAnswerTime);
+                SlowerThanMinimum(logger, requestId ?? "none", worked, options.MinimumAnswerTime);
             }
         }
     }
 
     /// <summary>
     /// The part of <see cref="StartAsync"/> that depends on the address: starts the request, with or without an email,
-    /// sets the binding cookie and the redirect to the code page. Returns the id of the request.
+    /// sets the binding cookie and the redirect to the code page. Returns the id of the request. The answer goes out at
+    /// <paramref name="answeredAt"/> at the earliest, so the code and the cookie last from then.
     /// </summary>
-    private static async Task<string> StartRequestAsync(HttpContext context, string typed, string returnUrl, MagicLinkOptions options)
+    private static async Task<string> StartRequestAsync(HttpContext context, string typed, string returnUrl, MagicLinkOptions options, DateTimeOffset answeredAt)
     {
         var services = context.RequestServices;
         var email = MagicLinkSession.Normalize(typed);
@@ -133,8 +138,11 @@ internal static partial class SignInPage
             ? await services.GetRequiredService<ISignInSource>().LookUpAsync(email, context.RequestAborted).ConfigureAwait(false)
             : SignInAccess.Refused;
 
-        // Read after the lookup, which may take a while, so the code's lifetime starts when the request does.
+        // Read after the lookup, which may take a while, so the code's lifetime starts when the request does. The person
+        // gets the answer only once the minimum answer time has passed, so the lifetime is lengthened by what is left of
+        // that wait: the code and the binding cookie last CodeLifetime from the moment the answer goes out.
         var now = Now(context);
+        var lifetime = options.CodeLifetime + (answeredAt > now ? answeredAt - now : TimeSpan.Zero);
         var limit = services.GetRequiredService<SignInMailLimit>();
         DateTimeOffset reserved = default;
         var withoutEmail = !clientMayStart ? NoEmail.TooManyFromClient
@@ -148,10 +156,10 @@ internal static partial class SignInPage
         // time to answer is evened out by the minimum answer time in StartAsync, as far as the work fits within it
         // (criterion 9).
         var (requestId, cookie) = withoutEmail is { } reason
-            ? await StartWithoutEmailAsync(context, email, returnUrl, now, options, reason).ConfigureAwait(false)
-            : await StartWithEmailAsync(context, email, returnUrl, now, options, limit, reserved).ConfigureAwait(false);
+            ? await StartWithoutEmailAsync(context, email, returnUrl, now, lifetime, options, reason).ConfigureAwait(false)
+            : await StartWithEmailAsync(context, email, returnUrl, now, lifetime, limit, reserved).ConfigureAwait(false);
 
-        context.Response.Cookies.Append(SignInRequest.BindingCookie, cookie, BindingCookieOptions(now + options.CodeLifetime));
+        context.Response.Cookies.Append(SignInRequest.BindingCookie, cookie, BindingCookieOptions(now + lifetime));
 
         // 303: the browser follows with a GET, so reloading the next page does not start another request.
         context.Response.StatusCode = StatusCodes.Status303SeeOther;
@@ -161,22 +169,23 @@ internal static partial class SignInPage
 
     /// <summary>
     /// Starts a sign-in request and queues its email; returns its id and the value of the binding cookie. The email reserved with
-    /// <paramref name="limit"/> at <paramref name="reserved"/> is released when it does not go into the queue.
+    /// <paramref name="limit"/> at <paramref name="reserved"/> is released when it does not go into the queue. The request
+    /// works for <paramref name="lifetime"/> from <paramref name="now"/>.
     /// </summary>
     private static async Task<(string RequestId, string Cookie)> StartWithEmailAsync(
-        HttpContext context, string email, string returnUrl, DateTimeOffset now, MagicLinkOptions options, SignInMailLimit limit, DateTimeOffset reserved)
+        HttpContext context, string email, string returnUrl, DateTimeOffset now, TimeSpan lifetime, SignInMailLimit limit, DateTimeOffset reserved)
     {
         var queued = false;
         try
         {
             var (request, cookie, linkToken, code) = await SignInRequest.CreateAsync(
-                Tokens(context), email, returnUrl, now, options.CodeLifetime, context.RequestAborted).ConfigureAwait(false);
+                Tokens(context), email, returnUrl, now, lifetime, context.RequestAborted).ConfigureAwait(false);
             var logger = Logger(context);
             Started(logger, request.Id);
 
             // Sent in the background (ADR-015): the answer does not wait for the mail server.
             queued = context.RequestServices.GetRequiredService<SignInMailQueue>().Enqueue(
-                new SignInMessage(email, LinkTo(context, linkToken), code, now + options.CodeLifetime, request.Id));
+                new SignInMessage(email, LinkTo(context, linkToken), code, now + lifetime, request.Id));
             return (request.Id, cookie);
         }
         finally
@@ -204,13 +213,14 @@ internal static partial class SignInPage
 
     /// <summary>
     /// Starts a sign-in request that gets no email, for the given <paramref name="reason"/>. Returns its id and the value
-    /// of the binding cookie.
+    /// of the binding cookie. The request lasts <paramref name="lifetime"/> from <paramref name="now"/>, as one with an
+    /// email does.
     /// </summary>
     private static async Task<(string RequestId, string Cookie)> StartWithoutEmailAsync(
-        HttpContext context, string email, string returnUrl, DateTimeOffset now, MagicLinkOptions options, NoEmail reason)
+        HttpContext context, string email, string returnUrl, DateTimeOffset now, TimeSpan lifetime, MagicLinkOptions options, NoEmail reason)
     {
         var (request, cookie) = await SignInRequest.CreateWithoutEmailAsync(
-            Tokens(context), email, returnUrl, now, options.CodeLifetime, context.RequestAborted).ConfigureAwait(false);
+            Tokens(context), email, returnUrl, now, lifetime, context.RequestAborted).ConfigureAwait(false);
         var logger = Logger(context);
         switch (reason)
         {

@@ -40,6 +40,7 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
     private WebApplication? _magicLink;
     private TaskCompletionSource<SignInAccess> _slowLookUp = NewSlowLookUp();
     private int _lookUps;
+    private int _timestampsRead;
 
     /// <summary>MagicLink.NET's clock: it stands still until a test moves it.</summary>
     internal FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
@@ -55,6 +56,28 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
 
     /// <summary>Released each time a sign-in start begins its wait for the minimum answer time.</summary>
     internal SemaphoreSlim FloorsStarted { get; } = new(0);
+
+    /// <summary>
+    /// How many times MagicLink.NET read the clock's timestamp. The sign-in page does so when a start begins and again
+    /// when its work is done, which lets a test move the clock only after the work was measured.
+    /// </summary>
+    internal int TimestampsRead => Volatile.Read(ref _timestampsRead);
+
+    /// <summary>The sign-in emails MagicLink.NET sent.</summary>
+    internal Mailbox Mailbox { get; } = new();
+
+    /// <summary>The email of the sign-in request <paramref name="requestId"/>, once it arrives.</summary>
+    internal async Task<SignInMessage> EmailOfAsync(string requestId)
+    {
+        for (var index = 0; ; index++)
+        {
+            var message = await Mailbox.WaitForAsync(index);
+            if (string.Equals(message.RequestId, requestId, StringComparison.Ordinal))
+            {
+                return message;
+            }
+        }
+    }
 
     /// <summary>A fresh browser, without cookies.</summary>
     public Browser NewBrowser()
@@ -86,7 +109,7 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
             .AddCore(options => options.UsePostgreSql(store => store.ConnectionString = _database.ConnectionString))
             .AddMagicLinkServer(server => server.SetIssuer(SignInHosts.MagicLink).AddEphemeralEncryptionKey().AddEphemeralSigningKey());
         builder.Services.AddSingleton<ISignInSource>(new HeldSource(this));
-        builder.Services.AddSingleton<ISignInMessageSender>(new Mailbox());
+        builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(new WatchedClock(this));
         builder.Services.Configure<MagicLinkOptions>(static options =>
         {
@@ -172,7 +195,11 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
 
         public override DateTimeOffset GetUtcNow() => hosts.Time.GetUtcNow();
 
-        public override long GetTimestamp() => hosts.Time.GetTimestamp();
+        public override long GetTimestamp()
+        {
+            Interlocked.Increment(ref hosts._timestampsRead);
+            return hosts.Time.GetTimestamp();
+        }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
