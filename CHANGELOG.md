@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.4](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.3...v0.2.4) (2026-12-03)
+
+
+### Features
+
+* add a minimum answer time to starting a sign-in ([ca72128](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/ca72128ea318ed99f9f8c936549777a4b6f3283f))
+
+
+### Bug Fixes
+
+* stop the container probing for Kerberos libraries ([1970b46](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/1970b465f2feba7a5901c20681b3ee5d690e0836))
+
 ## [0.2.3](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.2...v0.2.3) (2026-12-03)
 
 
