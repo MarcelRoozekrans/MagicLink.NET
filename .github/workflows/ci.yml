@@ -391,6 +391,14 @@ jobs:
           MAGICLINK_HOST_MAILPIT_URL: http://localhost:8025
         run: dotnet test --project tests/MagicLink.NET.Host.Tests -c Release -- --filter-class MagicLink.Host.Tests.FlowTests
 
+      # The runtime writes a failed native library load to stderr, outside the app's logging, so only the log shows it.
+      - name: Check the container's log for library load errors
+        run: |
+          if docker logs magiclink 2>&1 | grep -F 'Cannot load library'; then
+            echo "The container logs a library load error; see the Dockerfile PGGSSENCMODE comment." >&2
+            exit 1
+          fi
+
       # The image runs the check-sign-in command with its settings, without a shell: the chiseled image has none.
       - name: Run check-sign-in in the container
         run: |

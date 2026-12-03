@@ -26,6 +26,10 @@ RUN case "$TARGETARCH" in \
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled
 WORKDIR /app
+# Npgsql tries GSS encryption on every new connection by default, which makes the .NET runtime load libgssapi_krb5. The
+# chiseled base image has no Kerberos libraries, so each start logged that the library cannot be loaded: only noise, as
+# the connection goes on without it. Override with PGGSSENCMODE, or the GSS Encryption Mode option of a connection string.
+ENV PGGSSENCMODE=disable
 COPY --from=build /app/MagicLink.NET.Host ./
 # The base image runs as a user without root rights and listens on port 8080; see ASPNETCORE_HTTP_PORTS.
 EXPOSE 8080
