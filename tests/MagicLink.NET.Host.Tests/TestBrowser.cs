@@ -9,6 +9,12 @@ namespace MagicLink.Host.Tests;
 internal sealed partial class TestBrowser(HttpClient client)
 {
     private readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);
+    private HttpClient _client = client;
+
+    /// <summary>
+    /// Sends the next requests to another host with the same cookies, as a load balancer or a recreated container does.
+    /// </summary>
+    public void SwitchTo(HttpClient other) => _client = other;
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -20,7 +26,7 @@ internal sealed partial class TestBrowser(HttpClient client)
             request.Headers.Add("Cookie", string.Join("; ", _cookies.Select(static cookie => cookie.Key + "=" + cookie.Value)));
         }
 
-        var response = await client.SendAsync(request, Cancel);
+        var response = await _client.SendAsync(request, Cancel);
         if (response.Headers.TryGetValues("Set-Cookie", out var setCookies))
         {
             foreach (var setCookie in setCookies)

@@ -27,10 +27,11 @@ MagicLink.NET can be hosted inside an existing ASP.NET Core app or run on its ow
 1. MagicLink.NET can be hosted in an existing ASP.NET Core app through the NuGet packages with `services.Add...`, and can run on its own from the container image, with the same behaviour.
 2. The container image is built for linux-x64 and linux-arm64, each compiled with Native AOT on a GitHub runner of its own architecture, and CI runs the container flow tests against both images. Added on 2026-11-22, issue #53.
 3. Each release publishes the container image to `ghcr.io/marcelroozekrans/magiclink.net`, built natively per architecture from the release tag, as one multi-platform manifest for linux/amd64 and linux/arm64 tagged with the exact version and `latest`. Added on 2026-12-01.
+4. The container image keeps its ASP.NET Core Data Protection key ring in the PostgreSQL store, protected with its encryption certificate, so sessions and open sign-in pages survive a recreate of the container and work across instances that share the store. An app that hosts MagicLink.NET can opt in to the same with a public extension in `MagicLink.NET.PostgreSql`; `AddMagicLink` leaves Data Protection to the app. Added on 2026-12-03, issue #75.
 
 ## How a host uses it
 
-An ASP.NET Core app hosts MagicLink.NET with `services.AddMagicLink(server => ...)`, which sets the issuer and keys, then `.AddCore(core => core.UsePostgreSql(...))` for the store, a source of who may sign in such as `services.AddMagicLinkSignInFile(...)`, and `app.MapMagicLink()`. The app keeps its own authentication and pages: MagicLink.NET's session is never the default scheme. An own source or sender implements the public `ISignInSource` or `ISignInMessageSender`. The container image of issue #12 is a thin host on the same calls, so both ways behave alike.
+An ASP.NET Core app hosts MagicLink.NET with `services.AddMagicLink(server => ...)`, which sets the issuer and keys, then `.AddCore(core => core.UsePostgreSql(...))` for the store, a source of who may sign in such as `services.AddMagicLinkSignInFile(...)`, and `app.MapMagicLink()`. The app keeps its own authentication and pages: MagicLink.NET's session is never the default scheme. An own source or sender implements the public `ISignInSource` or `ISignInMessageSender`. Data Protection, which protects the session cookie and the antiforgery tokens of the sign-in pages, stays the app's own; to share its key ring through the store, the app adds `PersistKeysToMagicLinkStore()` to `services.AddDataProtection()`. The container image of issue #12 is a thin host on the same calls, so both ways behave alike.
 
 ## Open questions
 
@@ -45,3 +46,4 @@ An ASP.NET Core app hosts MagicLink.NET with `services.AddMagicLink(server => ..
 * https://github.com/MarcelRoozekrans/MagicLink.NET/issues/11
 * https://github.com/MarcelRoozekrans/MagicLink.NET/issues/12
 * https://github.com/MarcelRoozekrans/MagicLink.NET/issues/53
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/75

@@ -16,9 +16,22 @@ services.AddOpenIddict()
 
 `ConnectionString` is required; without it the host fails at startup. The store builds its own data source from it, so it does not clash with a data source the host registers.
 
+## Data Protection keys
+
+An ASP.NET Core app can keep its Data Protection key ring in the store too, so every instance on the same database shares it and it survives a restart. MagicLink.NET protects its session cookie and the antiforgery tokens of its sign-in pages with it.
+
+```csharp
+services.AddDataProtection()
+    .SetApplicationName("my-app")
+    .PersistKeysToMagicLinkStore()
+    .ProtectKeysWithCertificate(keyEncryptionCertificate);
+```
+
+It needs `UsePostgreSql`. The keys live in table `data_protection_keys`. Without a key encryptor such as `ProtectKeysWithCertificate`, they are stored unencrypted. With the table missing, the host does not start.
+
 ## Schema and migrations
 
-The tables live in schema `magiclink`: `applications`, `authorizations`, `scopes` and `tokens`, with the migration history in `magiclink.__zaorm_migrations`. With pruning on, the job table `SchedulingJobs` of [ZeroAlloc.Scheduling](https://github.com/ZeroAlloc-Net/ZeroAlloc.Scheduling) lives there too. When the host starts, the store applies new migrations under a PostgreSQL advisory lock, so several instances can start at once.
+The tables live in schema `magiclink`: `applications`, `authorizations`, `scopes`, `tokens` and `data_protection_keys`, with the migration history in `magiclink.__zaorm_migrations`. With pruning on, the job table `SchedulingJobs` of [ZeroAlloc.Scheduling](https://github.com/ZeroAlloc-Net/ZeroAlloc.Scheduling) lives there too. When the host starts, the store applies new migrations under a PostgreSQL advisory lock, so several instances can start at once.
 
 Where a DBA applies the schema, set `ApplyMigrationsOnStartup = false`. The scripts ship in the package under `sql/`, numbered in the order they apply, and the job table's under `sql/scheduling/`: apply those after the store's, with `search_path` set to `magiclink`. With pruning on and the job table missing, the host fails at startup.
 

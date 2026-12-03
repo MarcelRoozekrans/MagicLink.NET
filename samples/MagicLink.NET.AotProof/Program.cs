@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using MagicLink;
 using MagicLink.AotProof;
+using Microsoft.AspNetCore.DataProtection;
 using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -36,6 +37,12 @@ builder.Services.AddMagicLink(server =>
         validation.UseLocalServer();
         validation.UseAspNetCore();
     });
+
+// The key ring of Data Protection, which protects the session cookie and the sign-in forms, lives in the store, through
+// the public opt-in an app uses. Proof-only: the keys are not encrypted; a real app adds ProtectKeysWithCertificate.
+builder.Services.AddDataProtection()
+    .SetApplicationName("MagicLink.NET.AotProof")
+    .PersistKeysToMagicLinkStore();
 
 // Proof-only: one person may sign in, and the sign-in email stays in memory, where the flow tests read the code.
 builder.Services.AddMagicLinkSignInSource<ProofSignInSource>();

@@ -238,6 +238,16 @@ jobs:
           echo "The pruning job did not run within 30 seconds." >&2
           exit 1
 
+      # The sign-in forms of the flow tests made the native binary create its Data Protection key, which it keeps in the
+      # store through PersistKeysToMagicLinkStore.
+      - name: Check the key ring is in the store
+        env:
+          PGPASSWORD: magiclink
+        run: |
+          keys=$(psql -h localhost -U magiclink -d magiclink -tAc "SELECT count(*) FROM magiclink.data_protection_keys")
+          if [ "$keys" -lt 1 ]; then echo "The native binary stored no Data Protection key." >&2; exit 1; fi
+          echo "The store holds $keys Data Protection key(s)."
+
       - name: Show the native binary's log
         if: always()
         run: cat aot-proof.log || true
