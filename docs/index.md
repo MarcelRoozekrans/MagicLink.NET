@@ -99,6 +99,7 @@ API of its own for that: an app registers its applications with OpenIddict's app
 * [The sign-in email](sign-in-email.md): SMTP settings, your own sender, and retries.
 * [Sign-in security](sign-in-security.md): why opening the link signs nobody in, and the limits that protect mailboxes.
 * [Native AOT](native-aot.md): what runs as a native binary.
+* [Samples](samples.md): a hosted app and a device-flow CLI to run on your own machine.
 
 What MagicLink.NET should do, and why, is written down in the
 [specifications](https://github.com/MarcelRoozekrans/MagicLink.NET/tree/main/docs/specs) and the

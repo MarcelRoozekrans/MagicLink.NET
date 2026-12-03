@@ -6,6 +6,8 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/MagicLink.NET.AotProof/MagicLink.NET.AotProof.csproj" />
+    <Project Path="samples/MagicLink.NET.Samples.DeviceFlow/MagicLink.NET.Samples.DeviceFlow.csproj" />
+    <Project Path="samples/MagicLink.NET.Samples.Hosted/MagicLink.NET.Samples.Hosted.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MagicLink.NET.AotProof.Tests/MagicLink.NET.AotProof.Tests.csproj" />
