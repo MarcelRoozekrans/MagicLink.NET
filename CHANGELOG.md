@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.2...v0.2.3) (2026-12-03)
+
+
+### Features
+
+* keep the Data Protection key ring in the PostgreSQL store ([ebfe59b](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/ebfe59bac19c7de35667d366261a28ae0055d047))
+
 ## [0.2.2](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.1...v0.2.2) (2026-12-01)
 
 
