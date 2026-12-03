@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Sample: a command-line tool that signs a person in with the OAuth 2.0 device authorization grant against a
+    MagicLink.NET server, with only HttpClient and source-generated System.Text.Json. See samples/README.md. Not shipped.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>MagicLink.Samples.DeviceFlow</RootNamespace>
+    <AssemblyName>magiclink-device-flow</AssemblyName>
+  </PropertyGroup>
+</Project>

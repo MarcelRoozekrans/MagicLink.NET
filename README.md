@@ -49,6 +49,7 @@ app.MapMagicLink();
 * [The sign-in email](https://marcelroozekrans.github.io/MagicLink.NET/sign-in-email)
 * [Sign-in security](https://marcelroozekrans.github.io/MagicLink.NET/sign-in-security)
 * [Native AOT](https://marcelroozekrans.github.io/MagicLink.NET/native-aot)
+* [Samples](https://marcelroozekrans.github.io/MagicLink.NET/samples): a hosted app, a device-flow CLI and a Docker Compose stack, in [samples/](https://github.com/MarcelRoozekrans/MagicLink.NET/tree/main/samples)
 
 What MagicLink.NET does, and why, is also in the agreed [specifications](https://github.com/MarcelRoozekrans/MagicLink.NET/tree/main/docs/specs) and [architecture decisions](https://github.com/MarcelRoozekrans/MagicLink.NET/tree/main/docs/adr).
 

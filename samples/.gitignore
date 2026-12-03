@@ -1,0 +1,2 @@
+# The keys and certificates dev-certs.sh writes, with their password. Never commit them.
+certs/

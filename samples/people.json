@@ -1,0 +1,8 @@
+// Who may sign in to the samples, and with which groups. Both the container in docker-compose.yml and the hosted
+// sample read this file. Any address not listed here may not sign in.
+{
+  "people": [
+    { "email": "ann@example.com", "groups": ["admins", "developers"] },
+    { "email": "bob@example.com" }
+  ]
+}
