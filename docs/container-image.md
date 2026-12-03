@@ -85,6 +85,10 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
 | `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
 
+The image sets `PGGSSENCMODE=disable`, because it has no Kerberos libraries for PostgreSQL's GSS encryption. To
+override it, set the `PGGSSENCMODE` environment variable, or `GSS Encryption Mode` in a connection string, which wins
+over the variable.
+
 In the container the database source reads PostgreSQL only. SQL Server works when an app hosts MagicLink.NET; see
 [Native AOT](native-aot.md#sql-server-in-the-container).
 
