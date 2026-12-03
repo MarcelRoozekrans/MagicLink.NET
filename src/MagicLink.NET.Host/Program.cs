@@ -1,4 +1,5 @@
 using MagicLink;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using MagicLink.Host;
 using Npgsql;
@@ -33,6 +34,14 @@ builder.Services.AddMagicLink(server => server
         store.ApplyMigrationsOnStartup = settings.Store.ApplyMigrationsOnStartup;
         store.PruneExpiredData = settings.Store.PruneExpiredData;
     }));
+
+// The session cookie and the antiforgery tokens of the sign-in pages are protected with Data Protection. Its key ring
+// lives in the store, so it outlives the container and every instance on the same database shares it (spec "deliver as
+// a NuGet package and a container image", criterion 4), encrypted with the certificate that encrypts tokens.
+builder.Services.AddDataProtection()
+    .SetApplicationName("MagicLink.NET")
+    .PersistKeysToMagicLinkStore()
+    .ProtectKeysWithCertificate(host.EncryptionCertificate);
 
 if (host.UsesSignInDatabase)
 {

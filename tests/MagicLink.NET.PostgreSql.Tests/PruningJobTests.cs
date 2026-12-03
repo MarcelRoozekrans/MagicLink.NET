@@ -31,7 +31,7 @@ public sealed class PruningJobTests(PostgresDatabase database) : IClassFixture<P
             "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'magiclink' AND table_name = 'schedulingjobs'"));
         Assert.Equal(1, await database.ScalarAsync<long>(
             "SELECT count(*) FROM magiclink.schedulingjobs WHERE typename = 'MagicLink.PostgreSql.PruneExpiredDataJob' AND status = 0"));
-        Assert.Equal(4, await database.ScalarAsync<long>("SELECT count(*) FROM magiclink.__zaorm_migrations"));
+        Assert.Equal(5, await database.ScalarAsync<long>("SELECT count(*) FROM magiclink.__zaorm_migrations"));
     }
 
     [Fact]

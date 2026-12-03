@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>MagicLink.NET.PostgreSql</PackageId>
-    <Description>The PostgreSQL store for MagicLink.NET: keeps OpenIddict's applications, authorizations, scopes and tokens in PostgreSQL, without Entity Framework Core, and is Native AOT compatible.</Description>
+    <Description>The PostgreSQL store for MagicLink.NET: keeps OpenIddict's applications, authorizations, scopes and tokens, and optionally the Data Protection key ring, in PostgreSQL, without Entity Framework Core, and is Native AOT compatible.</Description>
     <RootNamespace>MagicLink.PostgreSql</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="OpenIddict.Core" />

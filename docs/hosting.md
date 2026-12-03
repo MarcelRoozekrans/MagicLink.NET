@@ -208,6 +208,32 @@ schemes would take that default away, so `AddMagicLink` gives it back. A default
 
 A person's session at MagicLink.NET lasts 8 hours. After that the person confirms their email address again.
 
+## Data Protection and the key ring
+
+The session cookie and the antiforgery tokens of the sign-in pages are protected with ASP.NET Core Data Protection.
+`AddMagicLink` leaves Data Protection to the app, which may have a key ring of its own already. By default ASP.NET Core
+keeps the keys on the machine, so a new container or another instance cannot read cookies and forms the last one
+protected: sessions end and an open sign-in page fails with 400.
+
+To keep the key ring in the store, shared by every instance on the same database, add `PersistKeysToMagicLinkStore`
+from the `MagicLink.NET.PostgreSql` package, with a certificate to encrypt the keys:
+
+```csharp
+using Microsoft.AspNetCore.DataProtection;
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("my-app")
+    .PersistKeysToMagicLinkStore()
+    .ProtectKeysWithCertificate(keyEncryptionCertificate);
+```
+
+It needs `UsePostgreSql`, and keeps the keys in table `magiclink.data_protection_keys`, which the store's migrations
+create. Every instance needs the same application name and the same certificate. Without `ProtectKeysWithCertificate`
+or another key encryptor, the keys are stored unencrypted and ASP.NET Core logs a warning. With
+`ApplyMigrationsOnStartup` off and the table missing, the host does not start. The container image does the same,
+encrypted with its encryption certificate; see
+[Sessions and the key ring](container-image.md#sessions-and-the-key-ring).
+
 ## Extension points
 
 MagicLink.NET needs a source of who may sign in, and sends the sign-in email over SMTP unless you register another
@@ -282,3 +308,4 @@ output and exit codes.
 MagicLink.NET checks its settings when the host starts and does not start while one is missing or wrong. It names
 each problem: no issuer, no source of who may sign in, a sign-in file that cannot be read, a database query that fails,
 SMTP settings without a host or a valid sender address while SMTP is the sender, or a limit that is zero or negative.
+With `PersistKeysToMagicLinkStore`, a missing table `magiclink.data_protection_keys` stops the start too.

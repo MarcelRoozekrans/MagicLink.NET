@@ -13,6 +13,6 @@ public sealed class ConcurrentMigrationTests(PostgresDatabase database) : IClass
             StoreMigrator.RunAsync(first, TestContext.Current.CancellationToken),
             StoreMigrator.RunAsync(second, TestContext.Current.CancellationToken));
 
-        Assert.Equal(1, runs.Sum(applied => applied.Count));
+        Assert.Equal(2, runs.Sum(applied => applied.Count));
     }
 }

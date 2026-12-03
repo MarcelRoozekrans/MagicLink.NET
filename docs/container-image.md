@@ -68,7 +68,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Store__ApplyMigrationsOnStartup` | Whether the store applies its migrations at start. `true` by default. |
 | `MagicLink__Store__PruneExpiredData` | Whether an hourly job deletes expired tokens and authorizations. `true` by default. |
 | `MagicLink__SigningCertificate__Path`, `MagicLink__SigningCertificate__Password` | A PKCS#12 file, `.pfx`, with the certificate and private key that sign tokens, and its password. Required. |
-| `MagicLink__EncryptionCertificate__Path`, `MagicLink__EncryptionCertificate__Password` | The same for the certificate that encrypts the tokens only MagicLink.NET reads, such as authorization codes. Required. |
+| `MagicLink__EncryptionCertificate__Path`, `MagicLink__EncryptionCertificate__Password` | The same for the certificate that encrypts the tokens only MagicLink.NET reads, such as authorization codes, and the Data Protection keys in the store. Required. See [Sessions and the key ring](#sessions-and-the-key-ring). |
 | `MagicLink__SignInFile__Path` | The file of who may sign in and with which groups, kept in git. |
 | `MagicLink__SignInDatabase__ConnectionString`, `MagicLink__SignInDatabase__Query` | Instead of the file: a query on an existing PostgreSQL database. Set the file or the database, not both. |
 | `MagicLink__Smtp__Host`, `__Port`, `__Security`, `__UserName`, `__Password`, `__From`, `__Subject` | The SMTP server that sends the sign-in email. `Host` and `From` are required. See [The sign-in email](sign-in-email.md) for the defaults. |
@@ -149,6 +149,30 @@ proxy against the per-client sign-in limit.
 
 Without those settings no forwarded header is read, also not with `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. That
 switch would trust the headers from any caller and let a client pick the address the per-client limit counts.
+
+## Sessions and the key ring
+
+The session cookie and the antiforgery tokens of the sign-in pages are protected with ASP.NET Core Data Protection. The
+container keeps its key ring in the store, in table `magiclink.data_protection_keys`, with each key encrypted with the
+encryption certificate. So a person stays signed in and an open sign-in page still works when the container is
+recreated, and every instance on the same database shares the keys, so instances behind a load balancer need no sticky
+sessions. Every instance must use the same encryption certificate.
+
+**Replacing the encryption certificate ends every session.** The keys in the store were encrypted with the old
+certificate, which the container no longer has, so it cannot read them: people sign in again, and a sign-in page that
+was open before the change has to be opened again. The container makes a new key with the new certificate. It still
+reads the old rows each time it loads the key ring and logs a `fail` entry from `XmlKeyManager` for each, with "Unable to
+retrieve the decryption key". Once every instance runs with the new certificate, delete the old rows to stop those
+entries:
+
+```sql
+-- Only the keys made after the change stay; check the time first.
+DELETE FROM magiclink.data_protection_keys WHERE created_at < '2026-12-03T12:00:00Z';
+```
+
+**With migrations off**, `MagicLink__Store__ApplyMigrationsOnStartup=false`, apply
+`002_create_data_protection_keys.sql` from the `MagicLink.NET.PostgreSql` package's `sql/` folder before you start this
+version. Without the table the container does not start, and says so, naming that setting.
 
 ## Clients
 
