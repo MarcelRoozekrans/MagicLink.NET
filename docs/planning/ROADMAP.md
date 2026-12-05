@@ -111,6 +111,8 @@ Design: `docs/superpowers/specs/2026-11-20-roadmap-design.md`. Source of truth: 
 
 Agreed by Marcel on 2026-11-22 and closed the same day. Tracked as GitHub milestone "Second version", issues #53 to #55 with pull requests #56 to #58 and #60.
 
-- A limit on how many sign-ins one client IP address starts: confirm Spec, criterion 8.
-- Sign-in email over port 465 too, through MailKit: send Spec, criterion 3, and the ADR-015 amendment.
-- The container image for linux-x64 and linux-arm64: deliver Spec, criterion 2.
+All three are built, released and met in the acceptance check of main at 0.2.4 on 2026-12-05:
+
+- [x] A limit on how many sign-ins one client IP address starts: confirm Spec, criterion 8.
+- [x] Sign-in email over port 465 too, through MailKit: send Spec, criterion 3, and the ADR-015 amendment.
+- [x] The container image for linux-x64 and linux-arm64: deliver Spec, criterion 2.
