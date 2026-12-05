@@ -32,6 +32,15 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
     /// <summary>An address the source cannot answer for: it throws.</summary>
     public const string FailingPerson = "failing@example.com";
 
+    /// <summary>
+    /// An address the source knows, after whose lookup the work takes <see cref="Overrun"/> longer than the minimum answer
+    /// time: the first time MagicLink.NET reads the clock after the lookup, the clock moves on by that much.
+    /// </summary>
+    public const string OverrunPerson = "overrun@example.com";
+
+    /// <summary>How far past the minimum answer time the work for <see cref="OverrunPerson"/> runs.</summary>
+    public static readonly TimeSpan Overrun = TimeSpan.FromSeconds(2);
+
     // Test hosts read no settings files, so they need no file watchers.
     private static readonly string[] HostArgs = ["--hostBuilder:reloadConfigOnChange=false"];
 
@@ -40,6 +49,7 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
     private WebApplication? _magicLink;
     private TaskCompletionSource<SignInAccess> _slowLookUp = NewSlowLookUp();
     private int _lookUps;
+    private int _overrunOnNextRead;
     private int _timestampsRead;
 
     /// <summary>MagicLink.NET's clock: it stands still until a test moves it.</summary>
@@ -181,19 +191,39 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
                 KnownPerson => SignInAccess.Allowed([]),
                 SlowPerson => await hosts._slowLookUp.Task.WaitAsync(cancellationToken),
                 FailingPerson => throw new InvalidOperationException("The source cannot answer."),
+                OverrunPerson => Overran(hosts),
                 _ => SignInAccess.Refused,
             };
         }
     }
 
-    /// <summary>The fake clock, which tells the test when the sign-in page starts its wait.</summary>
+    private static SignInAccess Overran(AnswerTimeHosts hosts)
+    {
+        Volatile.Write(ref hosts._overrunOnNextRead, 1);
+        return SignInAccess.Allowed([]);
+    }
+
+    /// <summary>
+    /// The fake clock, which tells the test when the sign-in page starts its wait, and moves on by
+    /// <see cref="Overrun"/> plus the minimum answer time right after the first read that follows a lookup of
+    /// <see cref="OverrunPerson"/>.
+    /// </summary>
     private sealed class WatchedClock(AnswerTimeHosts hosts) : TimeProvider
     {
         public override TimeZoneInfo LocalTimeZone => hosts.Time.LocalTimeZone;
 
         public override long TimestampFrequency => hosts.Time.TimestampFrequency;
 
-        public override DateTimeOffset GetUtcNow() => hosts.Time.GetUtcNow();
+        public override DateTimeOffset GetUtcNow()
+        {
+            var now = hosts.Time.GetUtcNow();
+            if (Interlocked.Exchange(ref hosts._overrunOnNextRead, 0) == 1)
+            {
+                hosts.Time.Advance(MinimumAnswerTime + Overrun);
+            }
+
+            return now;
+        }
 
         public override long GetTimestamp()
         {

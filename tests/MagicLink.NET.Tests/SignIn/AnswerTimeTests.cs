@@ -136,6 +136,40 @@ public sealed class AnswerTimeTests(AnswerTimeHosts hosts) : IClassFixture<Answe
     }
 
     [Fact]
+    public async Task A_store_that_overruns_the_minimum_answer_time_shortens_the_code_by_the_overrun_only()
+    {
+        hosts.ClientAddress = null;
+        var lifetime = new MagicLinkOptions().CodeLifetime;
+        var browser = hosts.NewBrowser();
+        var startedAt = hosts.Time.GetUtcNow();
+
+        // Storing the request runs the overrun past the minimum answer time, so the answer goes out that much later than
+        // planned. The lifetime was written before, so it counts from the planned answer: the minimum answer time after
+        // the start (issue #88).
+        using var started = await (await StartAsync(browser, AnswerTimeHosts.OverrunPerson)).WaitAsync(Patience, Cancel);
+        Assert.Null(await hosts.NextHandledAsync());
+        var answeredAt = hosts.Time.GetUtcNow();
+        Assert.Equal(startedAt + AnswerTimeHosts.MinimumAnswerTime + AnswerTimeHosts.Overrun, answeredAt);
+        var email = await hosts.EmailOfAsync(RequestId(started));
+
+        var expiresAt = startedAt + AnswerTimeHosts.MinimumAnswerTime + lifetime;
+        Assert.Equal(expiresAt, email.ExpiresAt);
+        Assert.Equal(expiresAt.AddTicks(-(expiresAt.Ticks % TimeSpan.TicksPerSecond)), CookieExpiry(started));
+        Assert.Contains(hosts.Logs.Entries, entry =>
+            entry.Level == LogLevel.Warning
+            && entry.Message.Contains("minimum answer time", StringComparison.Ordinal)
+            && entry.Message.Contains(RequestId(started), StringComparison.Ordinal));
+
+        // The code still works until its lifetime from the planned answer.
+        hosts.Time.Advance(expiresAt - answeredAt - TimeSpan.FromMilliseconds(1));
+        using var confirmed = await SignInFlow.TypeCodeAsync(browser, email.Code);
+
+        Assert.Equal(HttpStatusCode.Redirect, confirmed.StatusCode);
+        Assert.Equal("/done", confirmed.Headers.Location!.OriginalString);
+        Assert.Null(await hosts.NextHandledAsync());
+    }
+
+    [Fact]
     public async Task A_source_that_cannot_answer_gives_the_error_page_after_the_minimum_answer_time()
     {
         hosts.ClientAddress = null;
