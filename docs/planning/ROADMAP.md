@@ -9,11 +9,12 @@ Design: `docs/superpowers/specs/2026-11-20-roadmap-design.md`. Source of truth: 
 ## Milestone 1: First version [status: complete]
 **Goal:** Deliver every Spec in `docs/specs/`, tracked as GitHub milestone "First version" (issues #1–#12).
 **Started:** 2026-11-20
+**Completed:** 2026-11-22
 **Definition of Done:**
-- [ ] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it
-- [ ] Issues #1–#12 closed, each through a pull request with green CI
+- [x] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it, except that the container image cannot read who may sign in from SQL Server (#52), which the deliver Spec keeps as an open question
+- [x] Issues #1–#12 closed, each through a pull request with green CI
 - [x] Required status checks set on the `Main` ruleset
-- [ ] The Native AOT proof result written down
+- [x] The Native AOT proof result written down
 
 ### Phase 1.1: Repo scaffolding and CI [status: complete]
 **Goal:** Solution layout, build/test with PostgreSQL and SQL Server, ci-baseline checks, commitlint, coverage, release-please.
