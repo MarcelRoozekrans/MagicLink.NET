@@ -178,26 +178,6 @@ internal sealed class SignInRequest
     public ValueTask<bool> TryRedeemAsync(IOpenIddictTokenManager tokens, DateTimeOffset now, CancellationToken cancellationToken) =>
         TryUpdateAsync(tokens, _data, Statuses.Redeemed, now, cancellationToken);
 
-    /// <summary>
-    /// Lets link and code work until <paramref name="expiresAt"/>, in one update that succeeds only when nobody changed
-    /// the request since it was read. False on such a conflict.
-    /// </summary>
-    public async ValueTask<bool> TryExtendAsync(IOpenIddictTokenManager tokens, DateTimeOffset expiresAt, CancellationToken cancellationToken)
-    {
-        var descriptor = new OpenIddictTokenDescriptor();
-        await tokens.PopulateAsync(descriptor, _token, cancellationToken).ConfigureAwait(false);
-        descriptor.ExpirationDate = expiresAt;
-        try
-        {
-            await tokens.UpdateAsync(_token, descriptor, cancellationToken).ConfigureAwait(false);
-            return true;
-        }
-        catch (OpenIddictExceptions.ConcurrencyException)
-        {
-            return false;
-        }
-    }
-
     /// <summary>A code as the person may type it: lower case, with spaces or a dash between the groups.</summary>
     internal static string NormalizeCode(string code)
     {

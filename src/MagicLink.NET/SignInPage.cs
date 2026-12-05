@@ -155,11 +155,11 @@ internal static partial class SignInPage
         // the same as when an email goes out (spec "confirm sign-in with a link or a code", criteria 4, 7 and 8). The
         // time to answer is evened out by the minimum answer time in StartAsync, as far as the work fits within it
         // (criterion 9).
-        var (requestId, cookie, expiresAt) = withoutEmail is { } reason
+        var (requestId, cookie) = withoutEmail is { } reason
             ? await StartWithoutEmailAsync(context, email, returnUrl, now, lifetime, options, reason).ConfigureAwait(false)
-            : await StartWithEmailAsync(context, email, returnUrl, now, lifetime, options, limit, reserved).ConfigureAwait(false);
+            : await StartWithEmailAsync(context, email, returnUrl, now, lifetime, limit, reserved).ConfigureAwait(false);
 
-        context.Response.Cookies.Append(SignInRequest.BindingCookie, cookie, BindingCookieOptions(expiresAt));
+        context.Response.Cookies.Append(SignInRequest.BindingCookie, cookie, BindingCookieOptions(now + lifetime));
 
         // 303: the browser follows with a GET, so reloading the next page does not start another request.
         context.Response.StatusCode = StatusCodes.Status303SeeOther;
@@ -170,25 +170,23 @@ internal static partial class SignInPage
     /// <summary>
     /// Starts a sign-in request and queues its email; returns its id and the value of the binding cookie. The email reserved with
     /// <paramref name="limit"/> at <paramref name="reserved"/> is released when it does not go into the queue. The request
-    /// works for <paramref name="lifetime"/> from <paramref name="now"/>, or longer when creating it overran the minimum
-    /// answer time; returns until when.
+    /// works for <paramref name="lifetime"/> from <paramref name="now"/>.
     /// </summary>
-    private static async Task<(string RequestId, string Cookie, DateTimeOffset ExpiresAt)> StartWithEmailAsync(
-        HttpContext context, string email, string returnUrl, DateTimeOffset now, TimeSpan lifetime, MagicLinkOptions options, SignInMailLimit limit, DateTimeOffset reserved)
+    private static async Task<(string RequestId, string Cookie)> StartWithEmailAsync(
+        HttpContext context, string email, string returnUrl, DateTimeOffset now, TimeSpan lifetime, SignInMailLimit limit, DateTimeOffset reserved)
     {
         var queued = false;
         try
         {
             var (request, cookie, linkToken, code) = await SignInRequest.CreateAsync(
                 Tokens(context), email, returnUrl, now, lifetime, context.RequestAborted).ConfigureAwait(false);
-            var expiresAt = await KeepWholeLifetimeAsync(context, request, now + lifetime, options.CodeLifetime).ConfigureAwait(false);
             var logger = Logger(context);
             Started(logger, request.Id);
 
             // Sent in the background (ADR-015): the answer does not wait for the mail server.
             queued = context.RequestServices.GetRequiredService<SignInMailQueue>().Enqueue(
-                new SignInMessage(email, LinkTo(context, linkToken), code, expiresAt, request.Id));
-            return (request.Id, cookie, expiresAt);
+                new SignInMessage(email, LinkTo(context, linkToken), code, now + lifetime, request.Id));
+            return (request.Id, cookie);
         }
         finally
         {
@@ -215,15 +213,14 @@ internal static partial class SignInPage
 
     /// <summary>
     /// Starts a sign-in request that gets no email, for the given <paramref name="reason"/>. Returns its id and the value
-    /// of the binding cookie, and until when it lasts: <paramref name="lifetime"/> from <paramref name="now"/>, or longer
-    /// when creating it overran the minimum answer time, as one with an email does.
+    /// of the binding cookie. The request lasts <paramref name="lifetime"/> from <paramref name="now"/>, as one with an
+    /// email does.
     /// </summary>
-    private static async Task<(string RequestId, string Cookie, DateTimeOffset ExpiresAt)> StartWithoutEmailAsync(
+    private static async Task<(string RequestId, string Cookie)> StartWithoutEmailAsync(
         HttpContext context, string email, string returnUrl, DateTimeOffset now, TimeSpan lifetime, MagicLinkOptions options, NoEmail reason)
     {
         var (request, cookie) = await SignInRequest.CreateWithoutEmailAsync(
             Tokens(context), email, returnUrl, now, lifetime, context.RequestAborted).ConfigureAwait(false);
-        var expiresAt = await KeepWholeLifetimeAsync(context, request, now + lifetime, options.CodeLifetime).ConfigureAwait(false);
         var logger = Logger(context);
         switch (reason)
         {
@@ -238,26 +235,7 @@ internal static partial class SignInPage
                 break;
         }
 
-        return (request.Id, cookie, expiresAt);
-    }
-
-    /// <summary>
-    /// The request was given <paramref name="codeLifetime"/> from when the answer was planned to go out. When the work
-    /// up to now overran the minimum answer time, the answer goes out later, so the request is lengthened to
-    /// <paramref name="codeLifetime"/> from now, the last moment before it goes out: link, code and binding cookie last
-    /// <paramref name="codeLifetime"/> from the answer (criterion 9). Returns until when the request lasts.
-    /// </summary>
-    private static async Task<DateTimeOffset> KeepWholeLifetimeAsync(HttpContext context, SignInRequest request, DateTimeOffset expiresAt, TimeSpan codeLifetime)
-    {
-        var lengthened = Now(context) + codeLifetime;
-        if (lengthened <= expiresAt)
-        {
-            return expiresAt;
-        }
-
-        // Nobody holds the link or the cookie yet, so nothing else changes the request in between; should it happen all
-        // the same, the request keeps its lifetime.
-        return await request.TryExtendAsync(Tokens(context), lengthened, context.RequestAborted).ConfigureAwait(false) ? lengthened : expiresAt;
+        return (request.Id, cookie);
     }
 
     /// <summary>Asks for the code of the sign-in request this browser started.</summary>

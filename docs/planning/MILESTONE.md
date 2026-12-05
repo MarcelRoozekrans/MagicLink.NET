@@ -8,7 +8,7 @@
 Deliver every Spec in `docs/specs/`: MagicLink.NET runs as an OIDC provider on OpenIddict, signs people in with a link or a short code by email, decides who may sign in from a pluggable source, and ships as a NuGet package and a container image. Native AOT is the aim, decided by the proof in issue #1. Tracked as GitHub milestone "First version", issues #1–#12.
 
 ## Definition of Done
-- [x] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it, with two exceptions: the container image cannot read who may sign in from SQL Server (#52), which the deliver Spec keeps as an open question, and a sign-in that overruns the minimum answer time gets a code that lasts less than `CodeLifetime` from the answer, against confirm criterion 9 (#88)
+- [x] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it, except that the container image cannot read who may sign in from SQL Server (#52), which the deliver Spec keeps as an open question. Confirm criterion 9 was narrowed on 2026-12-05 to what a store write allows (#88)
 - [x] Issues #1–#12 closed, each through a pull request with green CI
 - [x] Required status checks set on the `Main` ruleset
 - [x] The Native AOT proof result written down
