@@ -11,7 +11,7 @@ Design: `docs/superpowers/specs/2026-11-20-roadmap-design.md`. Source of truth: 
 **Started:** 2026-11-20
 **Completed:** 2026-11-22
 **Definition of Done:**
-- [x] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it, except that the container image cannot read who may sign in from SQL Server (#52), which the deliver Spec keeps as an open question
+- [x] Every acceptance criterion in `docs/specs/` holds, with tests where a test can show it, with two exceptions: the container image cannot read who may sign in from SQL Server (#52), which the deliver Spec keeps as an open question, and a sign-in that overruns the minimum answer time gets a code that lasts less than `CodeLifetime` from the answer, against confirm criterion 9 (#88)
 - [x] Issues #1–#12 closed, each through a pull request with green CI
 - [x] Required status checks set on the `Main` ruleset
 - [x] The Native AOT proof result written down
