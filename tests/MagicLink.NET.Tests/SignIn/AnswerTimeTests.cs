@@ -136,6 +136,34 @@ public sealed class AnswerTimeTests(AnswerTimeHosts hosts) : IClassFixture<Answe
     }
 
     [Fact]
+    public async Task A_start_that_overruns_the_minimum_answer_time_still_gives_the_code_its_whole_lifetime()
+    {
+        hosts.ClientAddress = null;
+        var lifetime = new MagicLinkOptions().CodeLifetime;
+        var browser = hosts.NewBrowser();
+        var startedAt = hosts.Time.GetUtcNow();
+
+        // The work after the lookup runs the overrun past the minimum answer time, so the answer goes out that much later
+        // than planned; the clock does not move again before it comes (issue #88).
+        using var started = await (await StartAsync(browser, AnswerTimeHosts.OverrunPerson)).WaitAsync(Patience, Cancel);
+        Assert.Null(await hosts.NextHandledAsync());
+        var answeredAt = hosts.Time.GetUtcNow();
+        Assert.Equal(startedAt + AnswerTimeHosts.MinimumAnswerTime + AnswerTimeHosts.Overrun, answeredAt);
+        var email = await hosts.EmailOfAsync(RequestId(started));
+
+        var expiresAt = answeredAt + lifetime;
+        Assert.Equal(expiresAt, email.ExpiresAt);
+        Assert.Equal(expiresAt.AddTicks(-(expiresAt.Ticks % TimeSpan.TicksPerSecond)), CookieExpiry(started));
+
+        hosts.Time.Advance(lifetime - TimeSpan.FromMilliseconds(1));
+        using var confirmed = await SignInFlow.TypeCodeAsync(browser, email.Code);
+
+        Assert.Equal(HttpStatusCode.Redirect, confirmed.StatusCode);
+        Assert.Equal("/done", confirmed.Headers.Location!.OriginalString);
+        Assert.Null(await hosts.NextHandledAsync());
+    }
+
+    [Fact]
     public async Task A_source_that_cannot_answer_gives_the_error_page_after_the_minimum_answer_time()
     {
         hosts.ClientAddress = null;
