@@ -35,7 +35,7 @@ services:
   # MagicLink.NET, from its published image. To try a local build instead, run `docker build -t magiclink-net .` in the
   # repository root and start the stack with MAGICLINK_IMAGE=magiclink-net.
   magiclink:
-    image: ${MAGICLINK_IMAGE:-ghcr.io/marcelroozekrans/magiclink.net:0.2.2}
+    image: ${MAGICLINK_IMAGE:-ghcr.io/marcelroozekrans/magiclink.net:0.2.4}
     depends_on:
       postgres:
         condition: service_healthy
