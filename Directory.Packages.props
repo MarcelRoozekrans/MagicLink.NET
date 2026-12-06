@@ -39,7 +39,7 @@
     <PackageVersion Include="ZeroAlloc.ORM" Version="2.16.1" />
     <PackageVersion Include="ZeroAlloc.ORM.Generator" Version="2.16.1" />
     <PackageVersion Include="ZeroAlloc.Scheduling" Version="2.6.0" />
-    <PackageVersion Include="ZeroAlloc.Scheduling.Orm" Version="2.5.0" />
+    <PackageVersion Include="ZeroAlloc.Scheduling.Orm" Version="2.6.0" />
   </ItemGroup>
 
   <!-- Tests -->
