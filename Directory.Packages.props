@@ -36,8 +36,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
-    <PackageVersion Include="ZeroAlloc.ORM" Version="2.16.1" />
-    <PackageVersion Include="ZeroAlloc.ORM.Generator" Version="2.16.1" />
+    <PackageVersion Include="ZeroAlloc.ORM" Version="2.17.3" />
+    <PackageVersion Include="ZeroAlloc.ORM.Generator" Version="2.17.3" />
     <PackageVersion Include="ZeroAlloc.Scheduling" Version="2.6.0" />
     <PackageVersion Include="ZeroAlloc.Scheduling.Orm" Version="2.6.0" />
   </ItemGroup>
