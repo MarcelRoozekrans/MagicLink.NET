@@ -14,10 +14,10 @@
 
   <!-- OpenIddict (ADR-010) -->
   <ItemGroup>
-    <PackageVersion Include="OpenIddict.Core" Version="7.9.0" />
-    <PackageVersion Include="OpenIddict.Server.AspNetCore" Version="7.9.0" />
-    <PackageVersion Include="OpenIddict.Validation.AspNetCore" Version="7.9.0" />
-    <PackageVersion Include="OpenIddict.Validation.ServerIntegration" Version="7.9.0" />
+    <PackageVersion Include="OpenIddict.Core" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.Server.AspNetCore" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.Validation.AspNetCore" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.Validation.ServerIntegration" Version="7.10.1" />
   </ItemGroup>
 
   <!-- Sending the sign-in email over SMTP (ADR-015, amended 2026-11-22) and retrying it -->
