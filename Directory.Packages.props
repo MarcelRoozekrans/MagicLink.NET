@@ -28,7 +28,7 @@
 
   <!-- Expected failures as values (product-line standards) -->
   <ItemGroup>
-    <PackageVersion Include="ZeroAlloc.Results" Version="1.5.1" />
+    <PackageVersion Include="ZeroAlloc.Results" Version="2.0.0" />
   </ItemGroup>
 
   <!-- PostgreSQL store (ADR-016) -->
