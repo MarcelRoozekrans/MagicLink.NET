@@ -28,7 +28,7 @@ jobs:
     # read-only source for who may sign in works with PostgreSQL and SQL Server.
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: magiclink
           POSTGRES_PASSWORD: magiclink
@@ -178,7 +178,7 @@ jobs:
     # the core's sign-in requests.
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: magiclink
           POSTGRES_PASSWORD: magiclink
@@ -286,7 +286,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: magiclink
           POSTGRES_PASSWORD: magiclink
