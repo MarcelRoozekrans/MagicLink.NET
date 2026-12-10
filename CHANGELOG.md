@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.4...v0.2.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** pin Microsoft.Bcl.Cryptography 10.0.16 for GHSA-jhxf-6qff-p2jg ([#128](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/128)) ([7a9db08](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/7a9db08a0e72efc38dcabd0f4527ad35ba3219bf)), closes [#127](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/127)
+
 ## [0.2.4](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.3...v0.2.4) (2026-12-03)
 
 
