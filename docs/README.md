@@ -12,6 +12,7 @@ A Spec describes one goal, its scope, and acceptance criteria someone else can c
 * [Send the sign-in email through a pluggable sender](specs/magiclink-net-send-the-sign-in-email-through-a-pluggable-sender.md)
 * [Prove OpenIddict runs under Native AOT](specs/magiclink-net-prove-openiddict-runs-under-native-aot.md)
 * [Deliver as a NuGet package and a container image](specs/magiclink-net-deliver-as-a-nuget-package-and-a-container-image.md)
+* [Issue access tokens with an audience for an API](specs/magiclink-net-issue-access-tokens-with-an-audience-for-an-api.md)
 
 ## Architecture decisions
 
