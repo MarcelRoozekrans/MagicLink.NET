@@ -10,7 +10,7 @@ name: magiclink-samples
 services:
   # The store of the container, and of the hosted sample in a database of its own.
   postgres:
-    image: postgres:17
+    image: postgres:19
     environment:
       POSTGRES_USER: magiclink
       POSTGRES_PASSWORD: magiclink
