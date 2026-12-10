@@ -22,7 +22,7 @@
 
   <!-- Sending the sign-in email over SMTP (ADR-015, amended 2026-11-22) and retrying it -->
   <ItemGroup>
-    <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="MailKit" Version="5.1.0" />
     <PackageVersion Include="ZeroAlloc.Resilience" Version="4.1.0" />
   </ItemGroup>
 
