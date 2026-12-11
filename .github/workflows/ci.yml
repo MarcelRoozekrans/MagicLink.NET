@@ -300,7 +300,7 @@ jobs:
           --health-retries 10
       # An SMTP server with an API, where the tests read the sign-in email.
       mailpit:
-        image: axllent/mailpit:v1.34
+        image: axllent/mailpit:v1.35
         ports:
           - 1025:1025
           - 8025:8025
