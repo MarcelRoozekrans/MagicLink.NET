@@ -37,4 +37,6 @@ A signed-in person sees their open approval requests in MagicLink.NET and approv
 
 ## Tasks
 
-None yet.
+Milestone "Action approval": https://github.com/MarcelRoozekrans/MagicLink.NET/milestone/5
+
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/149

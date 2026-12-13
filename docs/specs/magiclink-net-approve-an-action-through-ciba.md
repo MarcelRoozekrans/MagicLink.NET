@@ -52,4 +52,9 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 
 ## Tasks
 
-None yet.
+Milestone "Action approval": https://github.com/MarcelRoozekrans/MagicLink.NET/milestone/5
+
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/145
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/146
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/147
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/148
