@@ -48,4 +48,10 @@ An API that trusts MagicLink.NET can check that an access token was issued for i
 
 ## Tasks
 
-None yet.
+Milestone "API audiences": https://github.com/MarcelRoozekrans/MagicLink.NET/milestone/4
+
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/138
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/139
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/140
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/141
+* https://github.com/MarcelRoozekrans/MagicLink.NET/issues/142

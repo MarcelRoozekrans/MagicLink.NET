@@ -28,3 +28,5 @@ ADR numbers run across a whole product line, so numbers missing here belong to d
 * [ADR-219: License MagicLink.NET under MIT](adr/0219-license-magiclink-net-under-mit.md)
 * [ADR-249: Confirm the sign-in link only in the browser that started the sign-in](adr/0249-confirm-the-sign-in-link-only-in-the-browser-that-started-the-sign-in.md)
 * [ADR-261: Record the sign-in defaults MagicLink.NET was built with](adr/0261-record-the-sign-in-defaults-magiclink-net-was-built-with.md)
+* [ADR-267: MagicLink.NET does not start from a ZeroAlloc template](adr/0267-magiclink-net-does-not-start-from-a-zeroalloc-template.md)
+* [ADR-268: MagicLink.NET's packages follow the application rule for .NET versions](adr/0268-magiclink-net-packages-follow-the-application-rule-for-net-versions.md)
