@@ -80,11 +80,14 @@ public sealed class StartupTests : IDisposable
         var settings = _setup.Settings(UnusedStore, smtpPort: 25);
         settings["MagicLink:MinimumAnswerTime"] = value;
 
-        using var factory = new HostFactory(settings);
-        var error = Assert.ThrowsAny<Exception>(() => factory.Services);
+        using var log = new ExceptionLog();
+        using var factory = new HostFactory(settings, log);
+        Assert.ThrowsAny<Exception>(() => factory.Services);
 
-        // Checked by MagicLink.NET's own options validation when the server starts, as its other limits are.
-        Assert.Contains("MinimumAnswerTime", error.Message, StringComparison.Ordinal);
+        // Checked by MagicLink.NET's own options validation when the server starts, as its other limits are. The cause
+        // is read from the host's log, not from the exception above: on a failed start the app's RunAsync disposes the
+        // host, and WebApplicationFactory may read the disposed host's services first and throw ObjectDisposedException.
+        Assert.Contains(log.Exceptions, static exception => exception.ToString().Contains("MinimumAnswerTime", StringComparison.Ordinal));
     }
 
     private static string StartFailure(Dictionary<string, string?> settings)

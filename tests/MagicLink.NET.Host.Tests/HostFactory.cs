@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging;
 
 namespace MagicLink.Host.Tests;
 
-/// <summary>The container's host in-process, with the given settings instead of environment variables.</summary>
-internal sealed class HostFactory(IReadOnlyDictionary<string, string?> settings) : WebApplicationFactory<Program>
+/// <summary>
+/// The container's host in-process, with the given settings instead of environment variables, and optionally an extra
+/// logger provider that sees everything the host logs.
+/// </summary>
+internal sealed class HostFactory(IReadOnlyDictionary<string, string?> settings, ILoggerProvider? logs = null) : WebApplicationFactory<Program>
 {
     static HostFactory()
     {
@@ -25,6 +29,11 @@ internal sealed class HostFactory(IReadOnlyDictionary<string, string?> settings)
         foreach (var (key, value) in settings)
         {
             builder.UseSetting(key, value);
+        }
+
+        if (logs is not null)
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(logs));
         }
     }
 }
