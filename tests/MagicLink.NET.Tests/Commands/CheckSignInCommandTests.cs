@@ -80,9 +80,11 @@ public sealed class CheckSignInCommandTests(PostgreSqlUserDatabase database) : I
     [Fact]
     public async Task The_database_says_who_may_sign_in_with_which_groups()
     {
+        // Read before the host is built: the options run inside the command, which reports a skip there as a failure.
+        var connectionString = database.ReaderConnectionString;
         await using var app = Host(services => services.AddMagicLinkSignInDatabase(database.Factory, options =>
         {
-            options.ConnectionString = database.ReaderConnectionString;
+            options.ConnectionString = connectionString;
             options.Query = GroupsQuery;
         }));
 
@@ -112,9 +114,10 @@ public sealed class CheckSignInCommandTests(PostgreSqlUserDatabase database) : I
     public async Task A_query_that_the_start_check_refuses_is_reported_with_the_reason()
     {
         // This query ignores the address, so a look-up alone would say ann may sign in; the start check refuses it.
+        var connectionString = database.ReaderConnectionString;
         await using var app = Host(services => services.AddMagicLinkSignInDatabase(database.Factory, options =>
         {
-            options.ConnectionString = database.ReaderConnectionString;
+            options.ConnectionString = connectionString;
             options.Query = "SELECT group_name FROM memberships";
         }));
 
