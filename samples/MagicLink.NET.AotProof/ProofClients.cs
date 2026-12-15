@@ -23,4 +23,10 @@ public static class ProofClients
 
     /// <summary>The claim MagicLink.NET puts a person's groups in.</summary>
     public const string GroupsClaim = "groups";
+
+    /// <summary>The audience of the API the proof registers.</summary>
+    public const string ApiAudience = "https://api.proof.test/";
+
+    /// <summary>The scope of the API the proof registers.</summary>
+    public const string ApiScope = "proof.api";
 }

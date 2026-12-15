@@ -33,6 +33,14 @@ public sealed class FlowTests(ProofHost host) : IClassFixture<ProofHost>
     }
 
     [Fact]
+    public async Task Discovery_lists_the_scope_of_the_registered_api()
+    {
+        using var document = await GetJson("/.well-known/openid-configuration");
+
+        Assert.Contains(ProofClients.ApiScope, Strings(document.RootElement.GetProperty("scopes_supported")), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task Jwks_has_a_signing_key()
     {
         using var document = await GetJson("/.well-known/jwks");

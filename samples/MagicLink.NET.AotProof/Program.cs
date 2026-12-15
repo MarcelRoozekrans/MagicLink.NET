@@ -44,6 +44,9 @@ builder.Services.AddDataProtection()
     .SetApplicationName("MagicLink.NET.AotProof")
     .PersistKeysToMagicLinkStore();
 
+// The app's own API, registered with its audience and scope; discovery lists the scope.
+builder.Services.AddMagicLinkApi(ProofClients.ApiAudience, ProofClients.ApiScope);
+
 // Proof-only: one person may sign in, and the sign-in email stays in memory, where the flow tests read the code.
 builder.Services.AddMagicLinkSignInSource<ProofSignInSource>();
 builder.Services.AddSingleton<ProofMailbox>();
