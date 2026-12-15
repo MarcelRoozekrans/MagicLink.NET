@@ -73,6 +73,7 @@ internal static partial class MagicLinkEndpoints
         }
 
         var identity = MagicLinkIdentity.Create(email, signedInAt, request.GetScopes(), access.Groups);
+        identity.SetResources(AudiencesOf(context, identity.GetScopes()));
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
     }
 
@@ -116,6 +117,7 @@ internal static partial class MagicLinkEndpoints
             // a scope parameter that asks for more than that.
             var requested = request.GetScopes();
             MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, requested.IsEmpty ? principal.GetScopes() : requested);
+            principal.SetResources(AudiencesOf(context, requested.IsEmpty ? principal.GetScopes() : requested));
         }
         else if (request.IsDeviceCodeGrantType())
         {
@@ -131,6 +133,7 @@ internal static partial class MagicLinkEndpoints
             }
 
             MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, principal.GetScopes());
+            principal.SetResources(AudiencesOf(context, principal.GetScopes()));
         }
         else
         {
@@ -139,6 +142,10 @@ internal static partial class MagicLinkEndpoints
 
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, principal).ConfigureAwait(false);
     }
+
+    /// <summary>The audiences of the registered APIs that own <paramref name="scopes"/>, for the access token's <c>aud</c>.</summary>
+    internal static string[] AudiencesOf(HttpContext context, IEnumerable<string> scopes) =>
+        context.RequestServices.GetService<ApiRegistry>()?.AudiencesOf(scopes) ?? [];
 
     /// <summary>Asks the source of who may sign in about the subject of a refresh token or device code.</summary>
     internal static ValueTask<SignInAccess> LookUpAgainAsync(HttpContext context, ClaimsPrincipal principal)

@@ -53,6 +53,14 @@ public class SignInHosts : IAsyncLifetime
     /// <summary>An address the file does not list.</summary>
     public const string UnlistedPerson = "unlisted@example.com";
 
+    /// <summary>An API registered without scopes, so with one scope of the same name.</summary>
+    public const string OrdersApi = "orders-api";
+
+    /// <summary>An API registered with two scopes; only <see cref="ClientId"/> is allowed them.</summary>
+    public const string LedgerApi = "ledger-api";
+    public const string LedgerRead = "ledger.read";
+    public const string LedgerWrite = "ledger.write";
+
     /// <summary>The groups of <see cref="Person"/> in the file.</summary>
     public static readonly string[] PersonGroups = ["readers", "writers"];
 
@@ -204,6 +212,8 @@ public class SignInHosts : IAsyncLifetime
             .AddCore(options => options.UsePostgreSql(store => store.ConnectionString = connectionString))
             .AddMagicLinkServer(server => server.SetIssuer(MagicLink).AddEphemeralEncryptionKey().AddEphemeralSigningKey());
         builder.Services.AddMagicLinkSignInFile(options => options.Path = PeopleFile);
+        builder.Services.AddMagicLinkApi(OrdersApi);
+        builder.Services.AddMagicLinkApi(LedgerApi, LedgerRead, LedgerWrite);
         builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Logging.AddProvider(Logs);
@@ -243,6 +253,9 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.GrantTypes.RefreshToken,
                 Permissions.ResponseTypes.Code,
                 Permissions.Scopes.Email,
+                Permissions.Prefixes.Scope + OrdersApi,
+                Permissions.Prefixes.Scope + LedgerRead,
+                Permissions.Prefixes.Scope + LedgerWrite,
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         });
@@ -257,6 +270,7 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.GrantTypes.DeviceCode,
                 Permissions.GrantTypes.RefreshToken,
                 Permissions.Scopes.Email,
+                Permissions.Prefixes.Scope + OrdersApi,
             },
         });
     }

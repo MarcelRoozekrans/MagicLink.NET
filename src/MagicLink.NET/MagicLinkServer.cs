@@ -97,11 +97,42 @@ internal static class MagicLinkServer
         options.DisableAccessTokenEncryption();
 
         AddUserInfoClaims(options);
+        AddScopeNotAllowedAsInvalidScope(options);
 
         options.UseAspNetCore()
             .EnableAuthorizationEndpointPassthrough()
             .EnableTokenEndpointPassthrough()
             .EnableEndUserVerificationEndpointPassthrough();
+    }
+
+    /// <summary>
+    /// OpenIddict refuses a scope the client has no permission for with <c>invalid_request</c> (ID2051); RFC 6749 names
+    /// <c>invalid_scope</c> for it, which is what an application asking for an API it is not allowed hears.
+    /// </summary>
+    private static void AddScopeNotAllowedAsInvalidScope(OpenIddictServerBuilder options)
+    {
+        options.AddEventHandler<OpenIddictServerEvents.ApplyAuthorizationResponseContext>(handler => handler
+            .UseInlineHandler(static context => InvalidScope(context.Response))
+            .SetOrder(0)
+            .SetType(OpenIddictServerHandlerType.Custom));
+        options.AddEventHandler<OpenIddictServerEvents.ApplyDeviceAuthorizationResponseContext>(handler => handler
+            .UseInlineHandler(static context => InvalidScope(context.Response))
+            .SetOrder(0)
+            .SetType(OpenIddictServerHandlerType.Custom));
+        options.AddEventHandler<OpenIddictServerEvents.ApplyTokenResponseContext>(handler => handler
+            .UseInlineHandler(static context => InvalidScope(context.Response))
+            .SetOrder(0)
+            .SetType(OpenIddictServerHandlerType.Custom));
+    }
+
+    private static ValueTask InvalidScope(OpenIddictResponse? response)
+    {
+        if (response is { Error: Errors.InvalidRequest } && response.ErrorUri?.EndsWith("/ID2051", StringComparison.Ordinal) == true)
+        {
+            response.Error = Errors.InvalidScope;
+        }
+
+        return default;
     }
 
     /// <summary>
