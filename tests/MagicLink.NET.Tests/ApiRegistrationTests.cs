@@ -92,4 +92,21 @@ public sealed class ApiRegistrationTests
 
         Assert.Equal(["good"], RegisteredScopes(services), StringComparer.Ordinal);
     }
+
+    [Fact]
+    public void The_registry_is_a_singleton_that_maps_each_scope_to_its_audience_as_written()
+    {
+        var services = new ServiceCollection()
+            .AddMagicLinkApi("https://one.test/", "one.read", "one.write")
+            .AddMagicLinkApi("https://two.test/");
+        using var provider = services.BuildServiceProvider();
+
+        var registry = provider.GetRequiredService<ApiRegistry>();
+
+        Assert.Same(registry, provider.GetRequiredService<ApiRegistry>());
+        Assert.Equal("https://one.test/", registry.AudienceOf("one.read"));
+        Assert.Equal("https://one.test/", registry.AudienceOf("one.write"));
+        Assert.Equal("https://two.test/", registry.AudienceOf("https://two.test/"));
+        Assert.Null(registry.AudienceOf("unknown"));
+    }
 }
