@@ -32,6 +32,9 @@ public class SignInHosts : IAsyncLifetime
     /// <summary>A command-line tool that signs people in with the device authorization grant.</summary>
     public const string CliClientId = "test-cli";
 
+    /// <summary>A client with the authorization code flow that is allowed no API scope.</summary>
+    public const string NarrowClientId = "test-narrow";
+
     /// <summary>The person who signs in, written as a person might type it.</summary>
     public const string Person = " Person@Example.com ";
 
@@ -256,6 +259,22 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.Prefixes.Scope + OrdersApi,
                 Permissions.Prefixes.Scope + LedgerRead,
                 Permissions.Prefixes.Scope + LedgerWrite,
+            },
+            Requirements = { Requirements.Features.ProofKeyForCodeExchange },
+        });
+        await manager.CreateAsync(new OpenIddictApplicationDescriptor
+        {
+            ClientId = NarrowClientId,
+            ClientType = ClientTypes.Public,
+            RedirectUris = { AppCallback },
+            Permissions =
+            {
+                Permissions.Endpoints.Authorization,
+                Permissions.Endpoints.Token,
+                Permissions.GrantTypes.AuthorizationCode,
+                Permissions.GrantTypes.RefreshToken,
+                Permissions.ResponseTypes.Code,
+                Permissions.Scopes.Email,
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         });

@@ -126,6 +126,18 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
         Assert.Equal("invalid_scope", await ErrorOf(response));
     }
 
+    [Fact]
+    public async Task A_client_that_is_not_allowed_an_api_scope_is_refused_with_invalid_scope_on_sign_in()
+    {
+        var (authorize, _, _) = NewAuthorization("openid orders-api");
+        var query = authorize.Query.Replace("client_id=" + SignInHosts.ClientId, "client_id=" + SignInHosts.NarrowClientId, StringComparison.Ordinal);
+
+        using var response = await hosts.NewBrowser().NavigateAsync(new Uri(SignInHosts.MagicLink, "/connect/authorize" + query));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("invalid_scope", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
     private static string RefreshToken(JsonDocument tokens) => tokens.RootElement.GetProperty("refresh_token").GetString()!;
 
     private static JsonDocument AccessToken(JsonDocument tokens) => Payload(tokens.RootElement.GetProperty("access_token").GetString()!);
