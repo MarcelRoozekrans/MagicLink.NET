@@ -342,7 +342,8 @@ jobs:
           cat /etc/ssl/certs/ca-certificates.crt tls.crt > trusted.crt
           echo "MAGICLINK_HOST_SIGNING_THUMBPRINT=$(openssl x509 -in signing.crt -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')" >> "$GITHUB_ENV"
 
-      # The same settings as the in-process host of the tests, in tests/MagicLink.NET.Host.Tests/TestSetup.cs.
+      # The same settings as the in-process host of the tests, in tests/MagicLink.NET.Host.Tests/TestSetup.cs. The
+      # clients and APIs come from container.env next to it, so a change to them needs no workflow change.
       - name: Start the container
         run: |
           docker run -d --name magiclink --network host -v "$PWD/run:/run/magiclink:ro" \
@@ -360,16 +361,7 @@ jobs:
             -e MagicLink__Smtp__Port=1025 \
             -e MagicLink__Smtp__Security=None \
             -e "MagicLink__Smtp__From=Sign-in <signin@example.com>" \
-            -e MagicLink__Clients__0__ClientId=host-test-cli \
-            -e MagicLink__Clients__0__RedirectUris__0=http://localhost/callback \
-            -e MagicLink__Clients__0__Scopes__0=email \
-            -e MagicLink__Clients__0__Scopes__1=offline_access \
-            -e MagicLink__Clients__1__ClientId=host-test-web \
-            -e MagicLink__Clients__1__ClientSecret=host-test-secret \
-            -e MagicLink__Clients__1__RedirectUris__0=http://localhost/callback \
-            -e MagicLink__Clients__2__ClientId=host-test-device \
-            -e MagicLink__Clients__2__DeviceFlow=true \
-            -e MagicLink__Clients__2__Scopes__0=offline_access \
+            --env-file tests/MagicLink.NET.Host.Tests/container.env \
             magiclink-net:ci
           for i in $(seq 1 60); do
             if [ "$(docker inspect -f '{{.State.Running}}' magiclink)" != "true" ]; then

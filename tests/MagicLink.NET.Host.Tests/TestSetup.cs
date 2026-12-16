@@ -4,7 +4,8 @@ namespace MagicLink.Host.Tests;
 
 /// <summary>
 /// The settings the host runs with in the tests: in-process here, and in CI the same values for the container, which CI
-/// passes as environment variables, in the container-image job of .github/workflows/ci.yml.
+/// passes as environment variables, in the container-image job of .github/workflows/ci.yml. The clients and APIs come
+/// from container.env in this folder there, so a client or API added here goes in that file too.
 /// </summary>
 internal sealed class TestSetup : IDisposable
 {
