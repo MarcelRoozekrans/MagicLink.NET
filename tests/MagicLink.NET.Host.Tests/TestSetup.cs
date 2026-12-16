@@ -22,6 +22,12 @@ internal sealed class TestSetup : IDisposable
 
     public const string RedirectUri = "http://localhost/callback";
 
+    /// <summary>The audience of the API the settings register, which <see cref="ApiScope"/> stands for.</summary>
+    public const string ApiAudience = "https://api.host-test.example/";
+
+    /// <summary>The scope of the registered API; only <see cref="PublicClient"/> may ask for it.</summary>
+    public const string ApiScope = "host-test-api";
+
     /// <summary>The person the file lets sign in, with <see cref="Group"/>.</summary>
     public const string Person = "host-person@example.com";
 
@@ -68,6 +74,9 @@ internal sealed class TestSetup : IDisposable
         ["MagicLink:Clients:0:RedirectUris:0"] = RedirectUri,
         ["MagicLink:Clients:0:Scopes:0"] = "email",
         ["MagicLink:Clients:0:Scopes:1"] = "offline_access",
+        ["MagicLink:Clients:0:Scopes:2"] = ApiScope,
+        ["MagicLink:Apis:0:Audience"] = ApiAudience,
+        ["MagicLink:Apis:0:Scopes:0"] = ApiScope,
         ["MagicLink:Clients:1:ClientId"] = ConfidentialClient,
         ["MagicLink:Clients:1:ClientSecret"] = ClientSecret,
         ["MagicLink:Clients:1:RedirectUris:0"] = RedirectUri,

@@ -85,6 +85,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Clients__0__ClientSecret` | The secret of a web app with a server side. |
 | `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
 | `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
+| `MagicLink__Apis__0__Audience`, `MagicLink__Apis__0__Scopes__0` | An API with the audience its tokens carry, and its scopes. See [APIs](#apis). |
 
 The image sets `PGGSSENCMODE=disable`, because it has no Kerberos libraries for PostgreSQL's GSS encryption. To
 override it, set the `PGGSSENCMODE` environment variable, or `GSS Encryption Mode` in a connection string, which wins
@@ -211,3 +212,24 @@ MagicLink__Clients__1__Scopes__0=email
 The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
 are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
 a PostgreSQL advisory lock.
+
+## APIs
+
+An API that trusts MagicLink.NET's access tokens checks the audience in `aud`. The container registers APIs from its
+settings, as an app does in code with `AddMagicLinkApi`:
+
+```bash
+MagicLink__Apis__0__Audience=https://api.example.com/
+MagicLink__Apis__0__Scopes__0=orders.read
+MagicLink__Apis__0__Scopes__1=orders.write
+
+MagicLink__Clients__0__Scopes__2=orders.read
+```
+
+* **`Audience`** is required: the value the API checks in `aud`.
+* **Scopes** are optional. Without any, the API gets one scope named after its audience. A client lists the API scopes it
+  may ask for in its own `Scopes`, next to `email` and `offline_access`; a token for such a scope has the API's audience.
+* The container does not start when: an API has no audience; two APIs have the same audience, or audiences that differ
+  only by a trailing slash; an audience equals a client's ID, or differs from it only by a trailing slash; a scope is
+  not a valid OAuth scope token (RFC 6749, section 3.3), including the default one taken from an audience; two APIs use
+  the same scope; an API scope is `openid`, `email` or `offline_access`; or a client lists a scope that no API owns.

@@ -35,4 +35,7 @@ internal sealed class HostConfiguration
 
     /// <summary>The applications that may sign people in through MagicLink.NET.</summary>
     public List<ClientSettings> Clients { get; set; } = [];
+
+    /// <summary>The APIs that trust MagicLink.NET's access tokens, each with its audience and scopes.</summary>
+    public List<ApiSettings> Apis { get; set; } = [];
 }
