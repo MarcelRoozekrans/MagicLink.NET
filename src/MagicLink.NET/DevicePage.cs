@@ -109,6 +109,7 @@ internal static partial class DevicePage
         }
 
         var identity = MagicLinkIdentity.Create(email, signedInAt, device.Principal.GetScopes(), access.Groups);
+        identity.SetResources(MagicLinkEndpoints.AudiencesOf(context, identity.GetScopes()));
         Approved(logger);
         await context.SignInAsync(
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,

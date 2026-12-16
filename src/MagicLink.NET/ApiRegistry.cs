@@ -37,6 +37,15 @@ internal sealed class ApiRegistry
         }
     }
 
+    /// <summary>The distinct audiences of the APIs that own <paramref name="scopes"/>; scopes of no API add none.</summary>
+    public string[] AudiencesOf(IEnumerable<string> scopes)
+    {
+        lock (_gate)
+        {
+            return [.. scopes.Select(s => _audienceByScope.GetValueOrDefault(s)).OfType<string>().Distinct(StringComparer.Ordinal)];
+        }
+    }
+
     /// <summary>The registry of a service collection, created on first use.</summary>
     public static ApiRegistry Of(IServiceCollection services)
     {
