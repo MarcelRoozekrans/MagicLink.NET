@@ -205,8 +205,8 @@ MagicLink__Clients__1__Scopes__0=email
   browser. A client needs redirect URIs, the device flow, or both.
 * **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
   public, such as a CLI, and proves itself with PKCE.
-* **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. Any other scope is
-  refused at start.
+* **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. A scope that an API
+  owns, see [APIs](#apis), is allowed too. Any other scope is refused at start.
 * Each `ClientId` must be unique.
 
 The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
@@ -232,4 +232,4 @@ MagicLink__Clients__0__Scopes__2=orders.read
 * The container does not start when: an API has no audience; two APIs have the same audience, or audiences that differ
   only by a trailing slash; an audience equals a client's ID, or differs from it only by a trailing slash; a scope is
   not a valid OAuth scope token (RFC 6749, section 3.3), including the default one taken from an audience; two APIs use
-  the same scope; an API scope is `openid`, `email` or `offline_access`; or a client lists a scope that no API owns.
+  the same scope; an API scope is `openid`, `email` or `offline_access`; or a client lists a scope that is neither `openid`, `email` or `offline_access` nor owned by an API.
