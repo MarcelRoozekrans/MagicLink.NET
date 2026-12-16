@@ -39,6 +39,8 @@ public sealed class ApiRegistrationTests
     [InlineData("https://api.test", "https://api.test")]
     [InlineData("https://api.test", "https://api.test/")]
     [InlineData("https://api.test/", "https://api.test")]
+    [InlineData("https://api.test/", "https://api.test//")]
+    [InlineData("https://api.test//", "https://api.test/")]
     public void Two_apis_with_the_same_audience_or_one_differing_by_a_trailing_slash_are_refused(string first, string second)
     {
         var services = new ServiceCollection().AddMagicLinkApi(first, "one");
