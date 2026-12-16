@@ -47,6 +47,26 @@ public sealed class ApiRegistrationTests
     }
 
     [Theory]
+    [InlineData("https://api.test", "https://api.test//")]
+    [InlineData("https://api.test//", "https://api.test")]
+    public void Audiences_differing_by_more_than_one_trailing_slash_are_both_accepted(string first, string second)
+    {
+        var services = new ServiceCollection().AddMagicLinkApi(first, "one");
+
+        services.AddMagicLinkApi(second, "two");
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("//")]
+    public void An_audience_of_only_slashes_is_refused_as_not_valid(string audience)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new ServiceCollection().AddMagicLinkApi(audience, "a"));
+
+        Assert.Contains("not a valid audience", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("has space")]
     [InlineData("quote\"")]
     [InlineData("back\\slash")]
