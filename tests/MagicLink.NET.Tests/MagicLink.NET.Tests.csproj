@@ -11,6 +11,8 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
     <!-- An OpenID Connect client application, and both apps in memory. -->
+    <!-- A standard JWT bearer API, to check the access tokens. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" />
     <!-- The user database of who may sign in, on SQL Server; PostgreSQL comes with the store's reference. -->
