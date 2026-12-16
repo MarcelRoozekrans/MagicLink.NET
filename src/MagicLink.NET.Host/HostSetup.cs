@@ -76,7 +76,11 @@ internal sealed class HostSetup
         var encryption = ReadCertificate(configuration.EncryptionCertificate, "EncryptionCertificate", "encrypt tokens", problems);
         CheckSource(configuration, problems);
         var apis = ReadApis(configuration.Apis, configuration.Clients, problems);
-        var clients = ReadClients(configuration.Clients, apis.SelectMany(static api => api.Scopes).ToHashSet(StringComparer.Ordinal), problems);
+        var clients = ReadClients(configuration.Clients, configuration.Apis
+            .SelectMany(static api => api.Scopes.Count == 0 ? new List<string> { api.Audience! } : api.Scopes)
+            .OfType<string>()
+            .Where(static scope => scope.Length > 0)
+            .ToHashSet(StringComparer.Ordinal), problems);
         var proxies = ReadProxies(configuration.ForwardedHeaders.KnownProxies, problems);
         var proxyNetworks = ReadProxyNetworks(configuration.ForwardedHeaders.KnownNetworks, problems);
 
@@ -386,7 +390,7 @@ internal sealed class HostSetup
                 problems.Add($"{setting} is '{scope}', one of MagicLink.NET's own scopes.");
                 valid = false;
             }
-            else if (!owners.TryAdd(scope, audience) || scopes.IndexOf(scope) != s)
+            else if (!owners.TryAdd(scope, audience))
             {
                 problems.Add($"{setting} is '{scope}', which another API, or this one, already has.");
                 valid = false;

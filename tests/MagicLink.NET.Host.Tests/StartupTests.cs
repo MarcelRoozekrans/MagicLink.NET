@@ -85,6 +85,18 @@ public sealed class StartupTests : IDisposable
     }
 
     [Fact]
+    public void A_refused_api_scope_does_not_make_clients_that_list_the_api_s_other_scopes_wrong()
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:Apis:0:Scopes:1"] = "has space";
+
+        var failure = StartFailure(settings);
+
+        Assert.Contains("MagicLink__Apis__0__Scopes__1", failure, StringComparison.Ordinal);
+        Assert.DoesNotContain("MagicLink__Clients__", failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_scope_repeated_within_one_api_stops_the_host()
     {
         var settings = _setup.Settings(UnusedStore, smtpPort: 25);
