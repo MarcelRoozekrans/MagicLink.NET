@@ -85,6 +85,15 @@ public sealed class StartupTests : IDisposable
     }
 
     [Fact]
+    public void A_scope_repeated_within_one_api_stops_the_host()
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:Apis:0:Scopes:1"] = settings["MagicLink:Apis:0:Scopes:0"];
+
+        Assert.Contains("MagicLink__Apis__0__Scopes__1", StartFailure(settings), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_client_without_a_redirect_uri_stops_the_host()
     {
         var settings = _setup.Settings(UnusedStore, smtpPort: 25);

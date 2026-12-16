@@ -95,7 +95,7 @@ In the container the database source reads PostgreSQL only. SQL Server works whe
 [Native AOT](native-aot.md#sql-server-in-the-container).
 
 The container does not start while a setting is missing or wrong. It checks the issuer, the store's connection string,
-the two certificates, the choice of source, the clients and the trusted proxies first, and lists every problem among
+the two certificates, the choice of source, the clients, the APIs and the trusted proxies first, and lists every problem among
 those at once, each named as the environment variable that sets it. After these checks pass, the server checks the
 rest when it starts: the SMTP settings, whether the sign-in file can be read or the database query works, and the
 limits.
@@ -128,7 +128,7 @@ docker run --rm --env-file magiclink.env \
 Each file the env file names must exist inside the container: the command checks the settings as the server does
 and loads both certificates before it runs. With the database source, leave out the mount of the sign-in file. The
 command does not connect to the store's database and does not check the SMTP settings, but it does need the issuer,
-the store's connection string and the certificates, and any clients listed must be valid, because they are checked
+the store's connection string and the certificates, and any clients or APIs listed must be valid, because they are checked
 first. When one of those
 is wrong, the container stops with the list of problems before the command runs.
 
