@@ -1,5 +1,6 @@
 using System.Security.Cryptography.X509Certificates;
 using MagicLink;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace DocsSnippets;
@@ -44,6 +45,28 @@ internal static class Hosting
     {
         #region Hosting_RegisterClients
         builder.Services.AddHostedService(services => new ClientRegistration(services, storeConnectionString));
+        #endregion
+    }
+
+    public static void RegisterApi(IServiceCollection services)
+    {
+        #region Hosting_RegisterApi
+        services.AddMagicLinkApi("https://api.example.com/", "orders.read", "orders.write");
+        #endregion
+    }
+
+    public static void JwtBearerApi(WebApplicationBuilder builder)
+    {
+        #region Hosting_JwtBearerApi
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.Authority = "https://signin.example.com/";
+                options.Audience = "https://api.example.com/";
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters.ValidTypes = ["at+jwt"];
+            });
+        builder.Services.AddAuthorization();
         #endregion
     }
 

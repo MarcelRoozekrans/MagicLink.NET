@@ -215,7 +215,8 @@ a PostgreSQL advisory lock.
 
 ## APIs
 
-An API that trusts MagicLink.NET's access tokens checks the audience in `aud`. The container registers APIs from its
+An API that trusts MagicLink.NET's access tokens checks the audience in `aud` and the token type `at+jwt` in the `typ`
+header. The [JWT bearer set-up](hosting.md#the-jwt-bearer-set-up-of-the-api) shows both checks. The container registers APIs from its
 settings, as an app does in code with `AddMagicLinkApi`:
 
 ```bash
