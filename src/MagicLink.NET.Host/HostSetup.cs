@@ -334,7 +334,7 @@ internal sealed class HostSetup
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         var clientIds = clients
             .Where(static client => !string.IsNullOrWhiteSpace(client.ClientId))
-            .Select(static client => client.ClientId!.TrimEnd('/'))
+            .Select(static client => client.ClientId!.EndsWith('/') ? client.ClientId![..^1] : client.ClientId!)
             .ToHashSet(StringComparer.Ordinal);
         for (var index = 0; index < apis.Count; index++)
         {
@@ -346,16 +346,16 @@ internal sealed class HostSetup
                 continue;
             }
 
-            var key = audience.TrimEnd('/');
-            if (key.Length == 0)
+            if (audience.AsSpan().Trim('/').IsEmpty)
             {
-                problems.Add($"{prefix}Audience is '{audience}', which is empty but for slashes.");
+                problems.Add($"{prefix}Audience is '{audience}', which is not a valid audience.");
                 continue;
             }
 
+            var key = audience.EndsWith('/') ? audience[..^1] : audience;
             if (!audiences.Add(key))
             {
-                problems.Add($"{prefix}Audience is '{audience}', which an earlier API already has, with or without a trailing slash.");
+                problems.Add($"{prefix}Audience is '{audience}', which an earlier API already has, with or without one trailing slash.");
             }
 
             if (clientIds.Contains(key))
