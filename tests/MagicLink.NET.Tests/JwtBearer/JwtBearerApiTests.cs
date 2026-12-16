@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using static MagicLink.Tests.SignIn.Oidc;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -20,6 +22,7 @@ namespace MagicLink.Tests.JwtBearer;
 public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInHosts>, IAsyncLifetime
 {
     private static readonly Uri OrdersApiAddress = new("https://orders.test/");
+    private readonly ConcurrentQueue<Exception> _failures = new();
     private WebApplication? _api;
 
     public async ValueTask InitializeAsync()
@@ -36,7 +39,7 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
         }
 
         var magicLink = ((TestServer)services.GetRequiredService<IServer>()).CreateHandler();
-        _api = BuildApi(magicLink);
+        _api = BuildApi(magicLink, _failures);
         await _api.StartAsync();
     }
 
@@ -65,7 +68,7 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
 
         using var response = await CallAsync(tokens.RootElement.GetProperty("access_token").GetString()!);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        AssertRefused(response, typeof(SecurityTokenInvalidAudienceException));
     }
 
     [Fact]
@@ -75,7 +78,7 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
 
         using var response = await CallAsync(tokens.RootElement.GetProperty("access_token").GetString()!);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        AssertRefused(response, typeof(SecurityTokenInvalidAudienceException));
     }
 
     [Fact]
@@ -89,7 +92,7 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
 
         using var response = await CallAsync(idToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        AssertRefused(response, typeof(SecurityTokenInvalidTypeException));
     }
 
     [Fact]
@@ -100,9 +103,17 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    // A bare 401 also comes from a bad signature, key or lifetime: check that the validation failed for the audience or the token type.
+    private void AssertRefused(HttpResponseMessage response, Type failure)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Contains(_failures, exception => exception.GetType() == failure);
+        Assert.All(_failures, exception => Assert.IsType(failure, exception));
+    }
+
     private const string PostgresDatabaseVariable = MagicLink.PostgreSql.Tests.PostgresDatabase.Variable;
 
-    private static WebApplication BuildApi(HttpMessageHandler magicLink)
+    private static WebApplication BuildApi(HttpMessageHandler magicLink, ConcurrentQueue<Exception> failures)
     {
         var builder = WebApplication.CreateSlimBuilder(["--hostBuilder:reloadConfigOnChange=false"]);
         builder.WebHost.UseTestServer(server => server.BaseAddress = OrdersApiAddress);
@@ -113,6 +124,14 @@ public sealed class JwtBearerApiTests(SignInHosts hosts) : IClassFixture<SignInH
                 options.Audience = SignInHosts.OrdersApi;
                 options.BackchannelHttpHandler = magicLink;
                 options.MapInboundClaims = false;
+                options.Events = new JwtBearerEvents
+                {
+                    OnAuthenticationFailed = context =>
+                    {
+                        failures.Enqueue(context.Exception);
+                        return Task.CompletedTask;
+                    },
+                };
                 options.TokenValidationParameters.ValidTypes = ["at+jwt"];
             });
         builder.Services.AddAuthorization();
