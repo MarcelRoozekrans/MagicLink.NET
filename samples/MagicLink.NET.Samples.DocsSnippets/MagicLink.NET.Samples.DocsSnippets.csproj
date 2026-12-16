@@ -8,6 +8,9 @@
     <RootNamespace>DocsSnippets</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- An app outside this repository references the NuGet packages MagicLink.NET and MagicLink.NET.PostgreSql instead. -->
     <ProjectReference Include="..\..\src\MagicLink.NET\MagicLink.NET.csproj" />
     <ProjectReference Include="..\..\src\MagicLink.NET.PostgreSql\MagicLink.NET.PostgreSql.csproj" />

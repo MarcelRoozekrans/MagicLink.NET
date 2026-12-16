@@ -210,6 +210,50 @@ The permissions match what the container image gives a client from its settings:
 * **A confidential client**, such as a web app with a server side, sets `ClientType = ClientTypes.Confidential` and a
   `ClientSecret`.
 
+## Registering an API
+
+An API that trusts MagicLink.NET's access tokens checks the audience in `aud`. Register it in code with
+`AddMagicLinkApi`, with the audience the API checks and the scopes it owns. Without scopes, the API gets one scope named
+after its audience:
+
+<!-- snippet: Hosting_RegisterApi -->
+```cs
+services.AddMagicLinkApi("https://api.example.com/", "orders.read", "orders.write");
+```
+<!-- endSnippet -->
+
+A client lists the API scopes it may ask for in its own permissions, next to `openid`; a token issued for such a scope
+has the API's audience in `aud`. Registering fails with an `ArgumentException` for a missing audience, a second API with
+the same audience (or one that differs only by a trailing slash), or a scope that is not a valid OAuth scope token, is
+another API's, or is `openid`, `email` or `offline_access`. The container does the same from its settings; see
+[APIs](container-image.md#apis).
+
+### The JWT bearer set-up of the API
+
+The API itself is a standard ASP.NET Core app with the `Microsoft.AspNetCore.Authentication.JwtBearer` package. It needs
+no MagicLink.NET package: it reads the signing keys from MagicLink.NET's discovery document.
+
+<!-- snippet: Hosting_JwtBearerApi -->
+```cs
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = "https://signin.example.com/";
+        options.Audience = "https://api.example.com/";
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.ValidTypes = ["at+jwt"];
+    });
+builder.Services.AddAuthorization();
+```
+<!-- endSnippet -->
+
+* **`Authority`** is MagicLink.NET's issuer.
+* **`Audience`** is the audience the API registered. A token issued for another API is refused.
+* **`ValidTypes`** is `at+jwt`, the type MagicLink.NET gives its access tokens (RFC 9068). Without it, the API also
+  accepts other JWTs of the same issuer and keys, such as an ID token, which has the same signature and issuer but is
+  meant for the client, not for an API. Checking the `typ` header keeps those out.
+* `MapInboundClaims = false` keeps the claim names as they are in the token, such as `sub`.
+
 ## The app keeps its own authentication
 
 MagicLink.NET adds two authentication schemes: its session cookie and OpenIddict's. Its session is never the app's
