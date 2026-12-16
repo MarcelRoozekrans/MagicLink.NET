@@ -334,7 +334,7 @@ internal sealed class HostSetup
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         var clientIds = clients
             .Where(static client => !string.IsNullOrWhiteSpace(client.ClientId))
-            .Select(static client => client.ClientId!.TrimEnd('/'))
+            .Select(static client => client.ClientId!)
             .ToHashSet(StringComparer.Ordinal);
         for (var index = 0; index < apis.Count; index++)
         {
@@ -346,19 +346,19 @@ internal sealed class HostSetup
                 continue;
             }
 
-            var key = audience.TrimEnd('/');
-            if (key.Length == 0)
+            if (audience.AsSpan().Trim('/').IsEmpty)
             {
-                problems.Add($"{prefix}Audience is '{audience}', which is empty but for slashes.");
+                problems.Add($"{prefix}Audience is '{audience}', which is not a valid audience.");
                 continue;
             }
 
-            if (!audiences.Add(key))
+            if (DiffersByOneSlashOrEqual(audiences, audience))
             {
-                problems.Add($"{prefix}Audience is '{audience}', which an earlier API already has, with or without a trailing slash.");
+                problems.Add($"{prefix}Audience is '{audience}', which an earlier API already has, with or without one trailing slash.");
             }
 
-            if (clientIds.Contains(key))
+            audiences.Add(audience);
+            if (DiffersByOneSlashOrEqual(clientIds, audience))
             {
                 problems.Add($"{prefix}Audience is '{audience}', which is also a client's ID, with or without a trailing slash.");
             }
@@ -372,6 +372,11 @@ internal sealed class HostSetup
 
         return result;
     }
+
+    private static bool DiffersByOneSlashOrEqual(HashSet<string> known, string value)
+        => known.Contains(value)
+            || known.Contains(value + '/')
+            || (value.EndsWith('/') && known.Contains(value[..^1]));
 
     private static bool CheckApiScopes(List<string> scopes, bool isDefault, string prefix, string audience, Dictionary<string, string> owners, List<string> problems)
     {

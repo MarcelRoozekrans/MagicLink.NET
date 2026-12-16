@@ -87,7 +87,11 @@ internal sealed class ApiRegistry
             throw new ArgumentException("An API needs an audience.", nameof(audience));
         }
 
-        var key = audience.TrimEnd('/');
+        if (audience.AsSpan().Trim('/').IsEmpty)
+        {
+            throw new ArgumentException($"The audience '{audience}' is not a valid audience.", nameof(audience));
+        }
+
         List<string> names = scopes is null ? [] : [.. scopes];
         if (names.Count == 0)
         {
@@ -96,9 +100,11 @@ internal sealed class ApiRegistry
 
         lock (_gate)
         {
-            if (key.Length == 0 || _audienceByKey.ContainsKey(key))
+            if (_audienceByKey.ContainsKey(audience)
+                || _audienceByKey.ContainsKey(audience + '/')
+                || (audience.EndsWith('/') && _audienceByKey.ContainsKey(audience[..^1])))
             {
-                throw new ArgumentException($"The audience '{audience}' is empty or already registered by another API, with or without a trailing slash.", nameof(audience));
+                throw new ArgumentException($"The audience '{audience}' is already registered by another API, with or without one trailing slash.", nameof(audience));
             }
 
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -120,7 +126,7 @@ internal sealed class ApiRegistry
                 }
             }
 
-            _audienceByKey[key] = audience;
+            _audienceByKey[audience] = audience;
             foreach (var scope in names)
             {
                 _audienceByScope[scope] = audience;

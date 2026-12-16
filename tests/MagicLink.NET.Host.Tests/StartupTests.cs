@@ -59,6 +59,8 @@ public sealed class StartupTests : IDisposable
     [InlineData("MagicLink:Apis:1:Audience", "https://api.host-test.example", "MagicLink__Apis__1__Audience")]
     [InlineData("MagicLink:Apis:1:Audience", TestSetup.PublicClient, "MagicLink__Apis__1__Audience")]
     [InlineData("MagicLink:Apis:1:Audience", TestSetup.PublicClient + "/", "MagicLink__Apis__1__Audience")]
+    [InlineData("MagicLink:Apis:1:Audience", "/", "not a valid audience")]
+    [InlineData("MagicLink:Apis:1:Audience", TestSetup.ApiAudience + "/", "MagicLink__Apis__1__Audience")]
     [InlineData("MagicLink:Apis:1:Scopes:0", TestSetup.ApiScope, "MagicLink__Apis__1__Scopes__0")]
     [InlineData("MagicLink:Clients:2:Scopes:0", "unknown-api", "MagicLink__Clients__2__Scopes__0")]
     public void A_wrong_api_setting_stops_the_host_and_is_named(string key, string value, string named)
