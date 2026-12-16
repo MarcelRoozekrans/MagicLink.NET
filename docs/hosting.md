@@ -249,9 +249,10 @@ builder.Services.AddAuthorization();
 
 * **`Authority`** is MagicLink.NET's issuer.
 * **`Audience`** is the audience the API registered. A token issued for another API is refused.
-* **`ValidTypes`** is `at+jwt`, the type MagicLink.NET gives its access tokens (RFC 9068). Without it, the API also
-  accepts other JWTs of the same issuer and keys, such as an ID token, which has the same signature and issuer but is
-  meant for the client, not for an API. Checking the `typ` header keeps those out.
+* **`ValidTypes`** is `at+jwt`, the type MagicLink.NET gives its access tokens (RFC 9068). `Audience` already refuses
+  an ID token, whose `aud` is the client's ID. But without `ValidTypes`, any other JWT of the same issuer and keys
+  whose `aud` matches would pass, such as an ID token for a client whose ID equals the API's audience. Checking the
+  `typ` header is defence in depth, as RFC 9068 recommends: only access tokens are accepted.
 * `MapInboundClaims = false` keeps the claim names as they are in the token, such as `sub`.
 
 ## The app keeps its own authentication
