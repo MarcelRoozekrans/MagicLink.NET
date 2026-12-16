@@ -56,12 +56,18 @@ public sealed class FlowTests(HostUnderTest host) : IClassFixture<HostUnderTest>
     public async Task A_listed_person_signs_in_to_a_configured_public_client_and_refreshes()
     {
         var verifier = NewVerifier();
-        var code = await AuthorizeAsync(TestSetup.PublicClient, verifier, "openid email offline_access");
+        var code = await AuthorizeAsync(TestSetup.PublicClient, verifier, "openid email offline_access " + TestSetup.ApiScope);
 
         using var tokens = await ReadJson(await RedeemAsync(TestSetup.PublicClient, secret: null, code, verifier));
         using var access = Payload(tokens.RootElement.GetProperty("access_token").GetString()!);
         Assert.Equal(TestSetup.Person, access.RootElement.GetProperty("sub").GetString());
         Assert.Equal(TestSetup.Group, GroupsOf(access.RootElement).Single());
+
+        // The API's scope puts the API's audience in aud. This test asks for it, and not a test of its own, to stay within the
+        // five sign-in emails an address gets in 15 minutes.
+        var audience = access.RootElement.GetProperty("aud");
+        var audiences = audience.ValueKind == JsonValueKind.Array ? audience.EnumerateArray().Select(static item => item.GetString()).ToList() : [audience.GetString()];
+        Assert.Contains(TestSetup.ApiAudience, audiences, StringComparer.Ordinal);
         using var identity = Payload(tokens.RootElement.GetProperty("id_token").GetString()!);
         Assert.Equal(TestSetup.Person, identity.RootElement.GetProperty("email").GetString());
 

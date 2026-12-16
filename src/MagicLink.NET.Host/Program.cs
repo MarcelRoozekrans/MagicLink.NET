@@ -35,6 +35,11 @@ builder.Services.AddMagicLink(server => server
         store.PruneExpiredData = settings.Store.PruneExpiredData;
     }));
 
+foreach (var api in host.Apis)
+{
+    builder.Services.AddMagicLinkApi(api.Audience!, [.. api.Scopes]);
+}
+
 // The session cookie and the antiforgery tokens of the sign-in pages are protected with Data Protection. Its key ring
 // lives in the store, so it outlives the container and every instance on the same database shares it (spec "deliver as
 // a NuGet package and a container image", criterion 4), encrypted with the certificate that encrypts tokens.

@@ -49,6 +49,62 @@ public sealed class StartupTests : IDisposable
         Assert.Contains(named, StartFailure(settings), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("MagicLink:Apis:0:Audience", "", "MagicLink__Apis__0__Audience")]
+    [InlineData("MagicLink:Apis:0:Scopes:0", "has space", "MagicLink__Apis__0__Scopes__0")]
+    [InlineData("MagicLink:Apis:0:Scopes:0", "openid", "MagicLink__Apis__0__Scopes__0")]
+    [InlineData("MagicLink:Apis:0:Scopes:0", "email", "MagicLink__Apis__0__Scopes__0")]
+    [InlineData("MagicLink:Apis:0:Scopes:0", "offline_access", "MagicLink__Apis__0__Scopes__0")]
+    [InlineData("MagicLink:Apis:1:Audience", TestSetup.ApiAudience, "MagicLink__Apis__1__Audience")]
+    [InlineData("MagicLink:Apis:1:Audience", "https://api.host-test.example", "MagicLink__Apis__1__Audience")]
+    [InlineData("MagicLink:Apis:1:Audience", TestSetup.PublicClient, "MagicLink__Apis__1__Audience")]
+    [InlineData("MagicLink:Apis:1:Audience", TestSetup.PublicClient + "/", "MagicLink__Apis__1__Audience")]
+    [InlineData("MagicLink:Apis:1:Scopes:0", TestSetup.ApiScope, "MagicLink__Apis__1__Scopes__0")]
+    [InlineData("MagicLink:Clients:2:Scopes:0", "unknown-api", "MagicLink__Clients__2__Scopes__0")]
+    public void A_wrong_api_setting_stops_the_host_and_is_named(string key, string value, string named)
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        if (key.StartsWith("MagicLink:Apis:1:Audience", StringComparison.Ordinal) || key.StartsWith("MagicLink:Apis:1:Scopes", StringComparison.Ordinal))
+        {
+            settings["MagicLink:Apis:1:Audience"] = "https://second.example/";
+            settings["MagicLink:Apis:1:Scopes:0"] = "second-api";
+        }
+
+        settings[key] = value;
+
+        Assert.Contains(named, StartFailure(settings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_audience_that_is_no_scope_token_stops_the_host_when_it_is_the_default_scope()
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:Apis:1:Audience"] = "https://other.example/ with space";
+
+        Assert.Contains("MagicLink__Apis__1__Audience", StartFailure(settings), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_refused_api_scope_does_not_make_clients_that_list_the_api_s_other_scopes_wrong()
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:Apis:0:Scopes:1"] = "has space";
+
+        var failure = StartFailure(settings);
+
+        Assert.Contains("MagicLink__Apis__0__Scopes__1", failure, StringComparison.Ordinal);
+        Assert.DoesNotContain("MagicLink__Clients__", failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_scope_repeated_within_one_api_stops_the_host()
+    {
+        var settings = _setup.Settings(UnusedStore, smtpPort: 25);
+        settings["MagicLink:Apis:0:Scopes:1"] = settings["MagicLink:Apis:0:Scopes:0"];
+
+        Assert.Contains("MagicLink__Apis__0__Scopes__1", StartFailure(settings), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_client_without_a_redirect_uri_stops_the_host()
     {

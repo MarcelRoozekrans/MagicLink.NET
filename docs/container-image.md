@@ -85,6 +85,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Clients__0__ClientSecret` | The secret of a web app with a server side. |
 | `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
 | `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
+| `MagicLink__Apis__0__Audience`, `MagicLink__Apis__0__Scopes__0` | An API with the audience its tokens carry, and its scopes. See [APIs](#apis). |
 
 The image sets `PGGSSENCMODE=disable`, because it has no Kerberos libraries for PostgreSQL's GSS encryption. To
 override it, set the `PGGSSENCMODE` environment variable, or `GSS Encryption Mode` in a connection string, which wins
@@ -94,7 +95,7 @@ In the container the database source reads PostgreSQL only. SQL Server works whe
 [Native AOT](native-aot.md#sql-server-in-the-container).
 
 The container does not start while a setting is missing or wrong. It checks the issuer, the store's connection string,
-the two certificates, the choice of source, the clients and the trusted proxies first, and lists every problem among
+the two certificates, the choice of source, the clients, the APIs and the trusted proxies first, and lists every problem among
 those at once, each named as the environment variable that sets it. After these checks pass, the server checks the
 rest when it starts: the SMTP settings, whether the sign-in file can be read or the database query works, and the
 limits.
@@ -127,7 +128,7 @@ docker run --rm --env-file magiclink.env \
 Each file the env file names must exist inside the container: the command checks the settings as the server does
 and loads both certificates before it runs. With the database source, leave out the mount of the sign-in file. The
 command does not connect to the store's database and does not check the SMTP settings, but it does need the issuer,
-the store's connection string and the certificates, and any clients listed must be valid, because they are checked
+the store's connection string and the certificates, and any clients or APIs listed must be valid, because they are checked
 first. When one of those
 is wrong, the container stops with the list of problems before the command runs.
 
@@ -204,10 +205,31 @@ MagicLink__Clients__1__Scopes__0=email
   browser. A client needs redirect URIs, the device flow, or both.
 * **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
   public, such as a CLI, and proves itself with PKCE.
-* **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. Any other scope is
-  refused at start.
+* **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. A scope that an API
+  owns, see [APIs](#apis), is allowed too. Any other scope is refused at start.
 * Each `ClientId` must be unique.
 
 The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
 are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
 a PostgreSQL advisory lock.
+
+## APIs
+
+An API that trusts MagicLink.NET's access tokens checks the audience in `aud`. The container registers APIs from its
+settings, as an app does in code with `AddMagicLinkApi`:
+
+```bash
+MagicLink__Apis__0__Audience=https://api.example.com/
+MagicLink__Apis__0__Scopes__0=orders.read
+MagicLink__Apis__0__Scopes__1=orders.write
+
+MagicLink__Clients__0__Scopes__2=orders.read
+```
+
+* **`Audience`** is required: the value the API checks in `aud`.
+* **Scopes** are optional. Without any, the API gets one scope named after its audience. A client lists the API scopes it
+  may ask for in its own `Scopes`, next to `email` and `offline_access`; a token for such a scope has the API's audience.
+* The container does not start when: an API has no audience; two APIs have the same audience, or audiences that differ
+  only by a trailing slash; an audience equals a client's ID, or differs from it only by a trailing slash; a scope is
+  not a valid OAuth scope token (RFC 6749, section 3.3), including the default one taken from an audience; two APIs use
+  the same scope; an API scope is `openid`, `email` or `offline_access`; or a client lists a scope that is neither `openid`, `email` or `offline_access` nor owned by an API.
