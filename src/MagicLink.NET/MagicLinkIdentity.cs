@@ -110,7 +110,8 @@ internal static class MagicLinkIdentity
         }
 
         var granted = principal.GetClaims(GrantAudienceClaim);
-        return [.. scopes.Where(scope => audienceOf(scope) is { } audience && !granted.Contains(audience, StringComparer.Ordinal))];
+        return [.. scopes.Where(scope => audienceOf(scope) is { } audience
+            && !granted.Any(grantedAudience => string.Equals(grantedAudience.TrimEnd('/'), audience.TrimEnd('/'), StringComparison.Ordinal)))];
     }
 
     /// <summary>Replaces the groups claims of <paramref name="principal"/> with one claim holding <paramref name="groups"/>.</summary>

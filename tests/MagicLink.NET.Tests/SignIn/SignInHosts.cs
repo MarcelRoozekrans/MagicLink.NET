@@ -311,6 +311,7 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.GrantTypes.RefreshToken,
                 Permissions.Scopes.Email,
                 Permissions.Prefixes.Scope + OrdersApi,
+                Permissions.Prefixes.Scope + LedgerWrite,
             },
         });
     }

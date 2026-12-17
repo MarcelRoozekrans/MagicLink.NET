@@ -39,7 +39,7 @@ An API that trusts MagicLink.NET can check that an access token was issued for i
 7. A standard ASP.NET Core JWT bearer API with `Authority` set to MagicLink.NET and `Audience` set to `orders-api` and `ValidTypes` set to `at+jwt` accepts the token from criterion 1, and rejects one issued for another API and an ID token whose `aud` is `orders-api`; tested in MagicLink.NET's own tests.
 8. The discovery document lists the registered API scopes in `scopes_supported`.
 9. A refresh token or device code issued for a scope of API A, redeemed after the scope moved to API B, gives an access token without B's audience and without the scope in its `scope` claim and the token response's `scope`; a scope that did not move keeps its audience; a refresh narrowed with a `scope` parameter, followed by one without, still gives every audience of the grant; a redemption whose every requested scope moved is refused with `invalid_grant`.
-9. The new settings appear in `docs/hosting.md`, `docs/container-image.md`, and in the configuration schema once the interaction contract work of milestone 3 has it. `docs/hosting.md` shows an API's JWT bearer set-up with `Audience` and `ValidTypes`.
+10. The new settings appear in `docs/hosting.md`, `docs/container-image.md`, and in the configuration schema once the interaction contract work of milestone 3 has it. `docs/hosting.md` shows an API's JWT bearer set-up with `Audience` and `ValidTypes`.
 
 ## Open questions
 

@@ -140,6 +140,37 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     [Fact]
+    public async Task A_refresh_after_a_narrowed_one_keeps_the_audience_of_a_scope_that_did_not_move()
+    {
+        using var tokens = await SignInAsync("openid orders-api ledger.read offline_access");
+
+        using var narrowed = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(tokens), "openid ledger.read offline_access");
+        Assert.Equal(HttpStatusCode.OK, narrowed.StatusCode);
+        using var narrowedTokens = await ReadJson(narrowed);
+        using var moved = hosts.MoveScope(SignInHosts.OrdersApi, "billing-api");
+        using var response = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(narrowedTokens), "openid orders-api ledger.read");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var refreshed = await ReadJson(response);
+
+        using var accessToken = AccessToken(refreshed);
+        Assert.Equal(["ledger-api"], Audiences(accessToken));
+        Assert.DoesNotContain(SignInHosts.OrdersApi, ScopeClaim(accessToken), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_device_code_keeps_the_audience_of_a_scope_that_did_not_move_when_another_one_moved()
+    {
+        using var response = await DeviceRedemptionAsync("openid orders-api ledger.write", () => hosts.MoveScope(SignInHosts.OrdersApi, "billing-api"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var tokens = await ReadJson(response);
+        using var accessToken = AccessToken(tokens);
+        Assert.Equal(["ledger-api"], Audiences(accessToken));
+        Assert.Contains("ledger.write", ScopeClaim(accessToken), StringComparer.Ordinal);
+        Assert.DoesNotContain(SignInHosts.OrdersApi, ScopeClaim(accessToken), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task A_refresh_whose_every_scope_moved_is_refused_with_invalid_grant()
     {
         using var tokens = await SignInAsync("orders-api offline_access");
