@@ -139,6 +139,27 @@ public class SignInHosts : IAsyncLifetime
         return new Browser(hosts);
     }
 
+    /// <summary>
+    /// Moves <paramref name="scope"/> to the API with <paramref name="audience"/>, as an operator changing the
+    /// configuration would; the returned value puts it back.
+    /// </summary>
+    internal IDisposable MoveScope(string scope, string audience)
+    {
+        _ = _database.ConnectionString; // Skips, or fails in CI, without a database.
+        var registry = _magicLink!.Services.GetRequiredService<ApiRegistry>();
+        var map = (Dictionary<string, string>)typeof(ApiRegistry)
+            .GetField("_audienceByScope", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(registry)!;
+        var original = map[scope];
+        map[scope] = audience;
+        return new Restore(() => map[scope] = original);
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
     /// <summary>The file that says who may sign in, as a checkout of a git repository would hold it.</summary>
     private string PeopleFile => Path.Combine(_directory, "people.json");
 

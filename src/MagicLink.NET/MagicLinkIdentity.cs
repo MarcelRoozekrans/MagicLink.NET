@@ -77,6 +77,42 @@ internal static class MagicLinkIdentity
         principal.SetDestinations(scopes.Contains(Scopes.Email, StringComparer.Ordinal) ? WithEmail : WithoutEmail);
     }
 
+    /// <summary>The claim marking that the grant's audiences were recorded, also when there are none.</summary>
+    private const string GrantRecordedClaim = "magiclink_grant_recorded";
+
+    /// <summary>The claim holding the audiences the grant was authorized for; never sent in a token.</summary>
+    private const string GrantAudienceClaim = "magiclink_grant_audience";
+
+    /// <summary>
+    /// Sets the audiences of the tokens and records them as the grant's audiences, which every refresh and device-code
+    /// redemption keeps, whatever a refresh narrows the token's resources to.
+    /// </summary>
+    public static void SetGrantAudiences(ClaimsIdentity identity, string[] audiences)
+    {
+        identity.SetResources(audiences);
+        identity.AddClaim(new Claim(GrantRecordedClaim, "1"));
+        foreach (var audience in audiences)
+        {
+            identity.AddClaim(new Claim(GrantAudienceClaim, audience));
+        }
+    }
+
+    /// <summary>
+    /// The scopes of <paramref name="scopes"/> whose API is no longer one the grant was authorized for, given
+    /// <paramref name="audienceOf"/>, the current audience of a scope. A grant that recorded no audiences (issued by an
+    /// earlier version) leaves nothing out.
+    /// </summary>
+    public static ImmutableArray<string> MovedScopes(ClaimsPrincipal principal, ImmutableArray<string> scopes, Func<string, string?> audienceOf)
+    {
+        if (!principal.HasClaim(GrantRecordedClaim, "1"))
+        {
+            return [];
+        }
+
+        var granted = principal.GetClaims(GrantAudienceClaim);
+        return [.. scopes.Where(scope => audienceOf(scope) is { } audience && !granted.Contains(audience, StringComparer.Ordinal))];
+    }
+
     /// <summary>Replaces the groups claims of <paramref name="principal"/> with one claim holding <paramref name="groups"/>.</summary>
     private static void ReplaceGroups(ClaimsPrincipal principal, ImmutableArray<string> groups)
     {

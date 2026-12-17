@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -73,7 +74,7 @@ internal static partial class MagicLinkEndpoints
         }
 
         var identity = MagicLinkIdentity.Create(email, signedInAt, request.GetScopes(), access.Groups);
-        identity.SetResources(AudiencesOf(context, identity.GetScopes()));
+        MagicLinkIdentity.SetGrantAudiences(identity, AudiencesOf(context, identity.GetScopes()));
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
     }
 
@@ -116,8 +117,7 @@ internal static partial class MagicLinkEndpoints
             // Without a scope parameter a refresh keeps every scope of the refresh token; OpenIddict has already refused
             // a scope parameter that asks for more than that.
             var requested = request.GetScopes();
-            MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, requested.IsEmpty ? principal.GetScopes() : requested);
-            principal.SetResources(AudiencesOf(context, requested.IsEmpty ? principal.GetScopes() : requested));
+            if (!await PrepareAsync(context, principal, access.Groups, requested.IsEmpty ? principal.GetScopes() : requested).ConfigureAwait(false)) { return; }
         }
         else if (request.IsDeviceCodeGrantType())
         {
@@ -132,8 +132,7 @@ internal static partial class MagicLinkEndpoints
                 return;
             }
 
-            MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, principal.GetScopes());
-            principal.SetResources(AudiencesOf(context, principal.GetScopes()));
+            if (!await PrepareAsync(context, principal, access.Groups, principal.GetScopes()).ConfigureAwait(false)) { return; }
         }
         else
         {
@@ -142,6 +141,42 @@ internal static partial class MagicLinkEndpoints
 
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, principal).ConfigureAwait(false);
     }
+
+    /// <summary>Prepares a refreshed or device-code principal for new tokens; refuses with invalid_grant when no scope is left.</summary>
+    private static async Task<bool> PrepareAsync(HttpContext context, ClaimsPrincipal principal, ImmutableArray<string> groups, ImmutableArray<string> scopes)
+    {
+        if (!KeepGrantAudiences(context, principal, scopes, out var kept))
+        {
+            await ForbidMovedAsync(context).ConfigureAwait(false);
+            return false;
+        }
+
+        MagicLinkIdentity.PrepareForNewTokens(principal, groups, kept);
+        principal.SetResources(AudiencesOf(context, kept));
+        return true;
+    }
+
+    /// <summary>
+    /// Leaves out of <paramref name="scopes"/> the API scopes whose audience the grant was not authorized for, because
+    /// the scope moved to another API, and takes them off the principal. False when scopes were asked for and none is left.
+    /// </summary>
+    private static bool KeepGrantAudiences(HttpContext context, ClaimsPrincipal principal, ImmutableArray<string> scopes, out ImmutableArray<string> kept)
+    {
+        var registry = context.RequestServices.GetService<ApiRegistry>();
+        var moved = registry is null ? [] : MagicLinkIdentity.MovedScopes(principal, scopes, registry.AudienceOf);
+        kept = [.. scopes.Except(moved, StringComparer.Ordinal)];
+        if (moved.IsEmpty)
+        {
+            return true;
+        }
+
+        principal.SetScopes([.. principal.GetScopes().Except(moved, StringComparer.Ordinal)]);
+
+        return !kept.IsEmpty;
+    }
+
+    private static Task ForbidMovedAsync(HttpContext context) =>
+        context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "The scopes asked for no longer belong to the APIs the grant was authorized for."));
 
     /// <summary>The audiences of the registered APIs that own <paramref name="scopes"/>, for the access token's <c>aud</c>.</summary>
     internal static string[] AudiencesOf(HttpContext context, IEnumerable<string> scopes) =>
