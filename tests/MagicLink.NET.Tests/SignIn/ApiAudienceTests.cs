@@ -131,6 +131,41 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     [Fact]
+    public async Task A_narrowed_refresh_that_asks_for_a_moved_scope_keeps_the_rest_of_the_grant()
+    {
+        using var tokens = await SignInAsync("openid orders-api ledger.read offline_access");
+
+        using var moved = hosts.MoveScope(SignInHosts.LedgerRead, "billing-api");
+        using var narrowed = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(tokens), "openid ledger.read");
+        Assert.Equal(HttpStatusCode.OK, narrowed.StatusCode);
+        using var narrowedTokens = await ReadJson(narrowed);
+        using (var accessToken = AccessToken(narrowedTokens))
+        {
+            Assert.False(accessToken.RootElement.TryGetProperty("aud", out _));
+            Assert.DoesNotContain("ledger.read", ScopeClaim(accessToken), StringComparer.Ordinal);
+        }
+
+        using var next = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(narrowedTokens));
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        using var nextTokens = await ReadJson(next);
+        using var nextToken = AccessToken(nextTokens);
+        Assert.Equal(["orders-api"], Audiences(nextToken));
+    }
+
+    [Fact]
+    public async Task A_device_code_keeps_the_audience_of_a_scope_that_did_not_move_when_another_moved()
+    {
+        using var response = await DeviceResponseAsync("orders-api ledger.write", movedAfterApproval: true, moving: SignInHosts.LedgerWrite);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var tokens = await ReadJson(response);
+        using var accessToken = AccessToken(tokens);
+        Assert.Equal(["orders-api"], Audiences(accessToken));
+        Assert.DoesNotContain("ledger.write", ScopeClaim(accessToken), StringComparer.Ordinal);
+        Assert.DoesNotContain("ledger.write", tokens.RootElement.GetProperty("scope").GetString()!.Split(' '), StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task A_refresh_whose_every_scope_moved_is_refused_with_invalid_grant()
     {
         using var tokens = await SignInAsync("ledger.read offline_access");
@@ -249,7 +284,7 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     // The person approves the device, then the scope may move, then the device collects its tokens.
-    private async Task<HttpResponseMessage> DeviceResponseAsync(string scope, bool movedAfterApproval)
+    private async Task<HttpResponseMessage> DeviceResponseAsync(string scope, bool movedAfterApproval, string moving = SignInHosts.OrdersApi)
     {
         var cli = hosts.NewBrowser();
         using var device = await RequestDeviceCodeAsync(cli, scope);
@@ -265,7 +300,7 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
             }
         }
 
-        using var moved = movedAfterApproval ? hosts.MoveScope(SignInHosts.OrdersApi, "billing-api") : null;
+        using var moved = movedAfterApproval ? hosts.MoveScope(moving, "billing-api") : null;
         return await PostDeviceCodeAsync(cli, device.RootElement.GetProperty("device_code").GetString()!);
     }
 }

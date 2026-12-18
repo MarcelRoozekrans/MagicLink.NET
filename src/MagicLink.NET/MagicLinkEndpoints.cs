@@ -74,7 +74,7 @@ internal static partial class MagicLinkEndpoints
         }
 
         var identity = MagicLinkIdentity.Create(email, signedInAt, request.GetScopes(), access.Groups);
-        identity.SetResources(AudiencesOf(context, identity.GetScopes()));
+        SetGrantAudiences(context, identity);
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
     }
 
@@ -138,10 +138,12 @@ internal static partial class MagicLinkEndpoints
         }
 
         // Without a scope parameter a refresh keeps every scope of the refresh token; OpenIddict has already refused
-        // a scope parameter that asks for more than that.
-        var requested = request.GetScopes();
+        // a scope parameter that asks for more than that. A moved scope leaves the refresh token's own scopes too,
+        // but the scopes this request does not ask for stay in it, so a narrowed refresh does not narrow the grant.
         var grant = GrantAudiences(principal);
-        var kept = KeepGrantScopes(context, requested.IsEmpty ? principal.GetScopes() : requested, grant, out var dropped);
+        var held = KeepGrantScopes(context, principal.GetScopes(), grant, out var dropped);
+        var requested = request.GetScopes();
+        var kept = requested.IsEmpty ? held : requested.Where(held.Contains).ToImmutableArray();
         if (kept.IsEmpty)
         {
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope asked for now belongs to another API than the one it was authorized for.")).ConfigureAwait(false);
@@ -150,10 +152,14 @@ internal static partial class MagicLinkEndpoints
 
         // The grant's audiences ride along unchanged in a claim that goes into no token, because a narrowed refresh
         // narrows the resources of the rolled refresh token.
-        principal.SetClaims(GrantAudiencesClaim, grant);
+        if (!grant.IsDefault)
+        {
+            principal.SetClaims(GrantAudiencesClaim, grant);
+        }
+
         if (dropped)
         {
-            principal.SetScopes(kept);
+            principal.SetScopes(held);
         }
 
         MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, kept);
@@ -175,13 +181,16 @@ internal static partial class MagicLinkEndpoints
             return false;
         }
 
-        var kept = KeepGrantScopes(context, principal.GetScopes(), principal.GetResources(), out var dropped);
+        // The approval's resources are the grant; the claim keeps them through every later refresh.
+        var grant = GrantAudiences(principal, principal.GetResources());
+        var kept = KeepGrantScopes(context, principal.GetScopes(), grant, out var dropped);
         if (kept.IsEmpty)
         {
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope of the approved device now belongs to another API than the one it was approved for.")).ConfigureAwait(false);
             return false;
         }
 
+        principal.SetClaims(GrantAudiencesClaim, grant);
         if (dropped)
         {
             principal.SetScopes(kept);
@@ -195,14 +204,23 @@ internal static partial class MagicLinkEndpoints
     /// <summary>The private claim that carries the audiences a grant was authorized for through every refresh.</summary>
     private const string GrantAudiencesClaim = "magiclink_grant_audiences";
 
+    /// <summary>Sets the resources of a new grant and the claim that keeps them as the grant's audiences through every refresh.</summary>
+    internal static void SetGrantAudiences(HttpContext context, ClaimsIdentity identity)
+    {
+        var audiences = AudiencesOf(context, identity.GetScopes());
+        identity.SetResources(audiences);
+        identity.SetClaims(GrantAudiencesClaim, [.. audiences]);
+    }
+
     /// <summary>
-    /// The audiences the grant was authorized for: the claim of an earlier refresh, else the resources of the token, which
-    /// are the ones set at sign-in until a refresh narrows them.
+    /// The audiences the grant was authorized for, from the claim set at sign-in or device approval; else
+    /// <paramref name="fallback"/>. A refresh token from before the claim existed has no reliable record, because its
+    /// resources may have been narrowed, so there the default array means the grant is not restricted, as it was then.
     /// </summary>
-    private static ImmutableArray<string> GrantAudiences(ClaimsPrincipal principal)
+    private static ImmutableArray<string> GrantAudiences(ClaimsPrincipal principal, ImmutableArray<string> fallback = default)
     {
         var carried = principal.GetClaims(GrantAudiencesClaim);
-        return carried.IsEmpty ? principal.GetResources() : carried;
+        return carried.IsEmpty ? fallback : carried;
     }
 
     /// <summary>
@@ -211,7 +229,7 @@ internal static partial class MagicLinkEndpoints
     /// </summary>
     private static ImmutableArray<string> KeepGrantScopes(HttpContext context, ImmutableArray<string> scopes, ImmutableArray<string> grant, out bool dropped)
     {
-        var registry = context.RequestServices.GetService<ApiRegistry>();
+        var registry = grant.IsDefault ? null : context.RequestServices.GetService<ApiRegistry>();
         var kept = ImmutableArray.CreateBuilder<string>();
         foreach (var scope in scopes)
         {
