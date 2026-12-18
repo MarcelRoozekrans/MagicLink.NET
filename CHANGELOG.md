@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.6](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.5...v0.2.6) (2026-12-18)
+
+
+### Features
+
+* Put an API's audience in aud on sign-in, refresh and device flow ([#158](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/158)) ([7f64412](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/7f64412a42c529ec739e60731b5825891a0cec2b))
+* Register APIs from the container's configuration, with a start-up check ([#164](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/164)) ([ddd623b](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/ddd623b0d6316055954f2e29fd85c240dcc3c454)), refs [#140](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/140)
+* Register APIs with an audience and scopes in code ([#156](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/156)) ([89f27a4](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/89f27a4fce2361cffe4f6520aa379cde74f8c5ab)), refs [#138](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/138)
+
+
+### Bug Fixes
+
+* Refuse only audiences that differ by one trailing slash ([#168](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/168)) ([8be7b50](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/8be7b50c7f82d00a6b678a8668e7a2ca7602f5f6))
+
 ## [0.2.5](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.4...v0.2.5) (2026-12-10)
 
 
