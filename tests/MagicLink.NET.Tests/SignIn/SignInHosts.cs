@@ -156,6 +156,26 @@ public class SignInHosts : IAsyncLifetime
         await WritePeopleFileAsync();
     }
 
+    /// <summary>
+    /// Makes the API with <paramref name="audience"/> own <paramref name="scope"/>, as an operator who moved it in code or
+    /// settings would, until the result is disposed. Only a test needs it: a host registers its APIs once at start-up.
+    /// </summary>
+    internal IDisposable MoveScope(string scope, string audience)
+    {
+        var registry = MagicLinkServices.GetRequiredService<ApiRegistry>();
+        var map = (Dictionary<string, string>)typeof(ApiRegistry)
+            .GetField("_audienceByScope", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(registry)!;
+        var before = map[scope];
+        map[scope] = audience;
+        return new Undo(() => map[scope] = before);
+    }
+
+    private sealed class Undo(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
     public async ValueTask InitializeAsync()
     {
         await WritePeopleFileAsync();

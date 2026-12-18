@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -102,38 +103,17 @@ internal static partial class MagicLinkEndpoints
         var principal = result.Principal;
         if (request.IsRefreshTokenGrantType())
         {
-            // A refresh can extend a session for weeks, so the source is asked again, as on every authorization: a person
-            // taken out of it gets no new tokens, and a person moved to other groups gets tokens with the new ones.
-            var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
-            if (!access.MaySignIn)
+            if (!await PrepareRefreshAsync(context, request, principal).ConfigureAwait(false))
             {
-                var logger = Logger(context);
-                RefreshRefused(logger);
-                await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "This email address may no longer sign in.")).ConfigureAwait(false);
                 return;
             }
-
-            // Without a scope parameter a refresh keeps every scope of the refresh token; OpenIddict has already refused
-            // a scope parameter that asks for more than that.
-            var requested = request.GetScopes();
-            MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, requested.IsEmpty ? principal.GetScopes() : requested);
-            principal.SetResources(AudiencesOf(context, requested.IsEmpty ? principal.GetScopes() : requested));
         }
         else if (request.IsDeviceCodeGrantType())
         {
-            // The source was asked when the person approved the device, but a device may collect its tokens minutes
-            // later, so it is asked again, as for a refresh.
-            var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
-            if (!access.MaySignIn)
+            if (!await PrepareDeviceCodeAsync(context, principal).ConfigureAwait(false))
             {
-                var logger = Logger(context);
-                DeviceCodeRefused(logger);
-                await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.AccessDenied, "This email address may no longer sign in.")).ConfigureAwait(false);
                 return;
             }
-
-            MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, principal.GetScopes());
-            principal.SetResources(AudiencesOf(context, principal.GetScopes()));
         }
         else
         {
@@ -141,6 +121,109 @@ internal static partial class MagicLinkEndpoints
         }
 
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, principal).ConfigureAwait(false);
+    }
+
+    /// <summary>Prepares the principal of a refresh token for new tokens; false when the request was refused.</summary>
+    private static async Task<bool> PrepareRefreshAsync(HttpContext context, OpenIddictRequest request, ClaimsPrincipal principal)
+    {
+        // A refresh can extend a session for weeks, so the source is asked again, as on every authorization: a person
+        // taken out of it gets no new tokens, and a person moved to other groups gets tokens with the new ones.
+        var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
+        if (!access.MaySignIn)
+        {
+            var logger = Logger(context);
+            RefreshRefused(logger);
+            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "This email address may no longer sign in.")).ConfigureAwait(false);
+            return false;
+        }
+
+        // Without a scope parameter a refresh keeps every scope of the refresh token; OpenIddict has already refused
+        // a scope parameter that asks for more than that.
+        var requested = request.GetScopes();
+        var grant = GrantAudiences(principal);
+        var kept = KeepGrantScopes(context, requested.IsEmpty ? principal.GetScopes() : requested, grant, out var dropped);
+        if (kept.IsEmpty)
+        {
+            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope asked for now belongs to another API than the one it was authorized for.")).ConfigureAwait(false);
+            return false;
+        }
+
+        // The grant's audiences ride along unchanged in a claim that goes into no token, because a narrowed refresh
+        // narrows the resources of the rolled refresh token.
+        principal.SetClaims(GrantAudiencesClaim, grant);
+        if (dropped)
+        {
+            principal.SetScopes(kept);
+        }
+
+        MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, kept);
+        principal.SetResources(AudiencesOf(context, kept));
+        return true;
+    }
+
+    /// <summary>Prepares the principal of an approved device code for new tokens; false when the request was refused.</summary>
+    private static async Task<bool> PrepareDeviceCodeAsync(HttpContext context, ClaimsPrincipal principal)
+    {
+        // The source was asked when the person approved the device, but a device may collect its tokens minutes
+        // later, so it is asked again, as for a refresh.
+        var access = await LookUpAgainAsync(context, principal).ConfigureAwait(false);
+        if (!access.MaySignIn)
+        {
+            var logger = Logger(context);
+            DeviceCodeRefused(logger);
+            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.AccessDenied, "This email address may no longer sign in.")).ConfigureAwait(false);
+            return false;
+        }
+
+        var kept = KeepGrantScopes(context, principal.GetScopes(), principal.GetResources(), out var dropped);
+        if (kept.IsEmpty)
+        {
+            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope of the approved device now belongs to another API than the one it was approved for.")).ConfigureAwait(false);
+            return false;
+        }
+
+        if (dropped)
+        {
+            principal.SetScopes(kept);
+        }
+
+        MagicLinkIdentity.PrepareForNewTokens(principal, access.Groups, kept);
+        principal.SetResources(AudiencesOf(context, kept));
+        return true;
+    }
+
+    /// <summary>The private claim that carries the audiences a grant was authorized for through every refresh.</summary>
+    private const string GrantAudiencesClaim = "magiclink_grant_audiences";
+
+    /// <summary>
+    /// The audiences the grant was authorized for: the claim of an earlier refresh, else the resources of the token, which
+    /// are the ones set at sign-in until a refresh narrows them.
+    /// </summary>
+    private static ImmutableArray<string> GrantAudiences(ClaimsPrincipal principal)
+    {
+        var carried = principal.GetClaims(GrantAudiencesClaim);
+        return carried.IsEmpty ? principal.GetResources() : carried;
+    }
+
+    /// <summary>
+    /// The <paramref name="scopes"/> left once an API scope whose current audience is not among the grant's audiences is
+    /// taken out; <paramref name="dropped"/> says whether one was.
+    /// </summary>
+    private static ImmutableArray<string> KeepGrantScopes(HttpContext context, ImmutableArray<string> scopes, ImmutableArray<string> grant, out bool dropped)
+    {
+        var registry = context.RequestServices.GetService<ApiRegistry>();
+        var kept = ImmutableArray.CreateBuilder<string>();
+        foreach (var scope in scopes)
+        {
+            var owner = registry?.AudienceOf(scope);
+            if (owner is null || grant.Contains(owner, StringComparer.Ordinal))
+            {
+                kept.Add(scope);
+            }
+        }
+
+        dropped = kept.Count != scopes.Length;
+        return kept.ToImmutable();
     }
 
     /// <summary>The audiences of the registered APIs that own <paramref name="scopes"/>, for the access token's <c>aud</c>.</summary>
