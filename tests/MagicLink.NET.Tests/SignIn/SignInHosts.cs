@@ -171,6 +171,20 @@ public class SignInHosts : IAsyncLifetime
         return new Undo(() => map[scope] = before);
     }
 
+    /// <summary>
+    /// Makes the API with <paramref name="audience"/> own <paramref name="scope"/>, which no API owned, until the result is
+    /// disposed: an operator who gave an existing scope to an API.
+    /// </summary>
+    internal IDisposable AssignScope(string scope, string audience)
+    {
+        var registry = MagicLinkServices.GetRequiredService<ApiRegistry>();
+        var map = (Dictionary<string, string>)typeof(ApiRegistry)
+            .GetField("_audienceByScope", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(registry)!;
+        map.Add(scope, audience);
+        return new Undo(() => map.Remove(scope));
+    }
+
     private sealed class Undo(Action action) : IDisposable
     {
         public void Dispose() => action();

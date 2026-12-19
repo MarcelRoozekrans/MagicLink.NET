@@ -110,24 +110,39 @@ public sealed class ApiAudienceTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     [Fact]
-    public async Task A_refresh_after_a_narrowed_one_and_a_move_keeps_the_grants_audiences_for_scopes_that_did_not_move()
+    public async Task A_refresh_after_a_narrowed_one_and_a_move_out_of_the_grant_keeps_the_scope_that_did_not_move()
     {
         using var tokens = await SignInAsync("openid orders-api ledger.read offline_access");
 
+        // The narrowed refresh rolls a refresh token whose resources are only ledger-api; the grant's audiences, orders-api
+        // and ledger-api, must still come from the carried claim.
         using var narrowed = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(tokens), "openid ledger.read offline_access");
         using var narrowedTokens = await ReadJson(narrowed);
-        using var all = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(narrowedTokens));
-        using var allTokens = await ReadJson(all);
-        using (var accessToken = AccessToken(allTokens))
-        {
-            Assert.Equal(["ledger-api", "orders-api"], Audiences(accessToken).Order(StringComparer.Ordinal), StringComparer.Ordinal);
-        }
 
-        using var moved = hosts.MoveScope(SignInHosts.LedgerRead, SignInHosts.OrdersApi);
-        using var after = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(allTokens));
+        // billing-api is outside the grant, so ledger.read goes, while orders-api did not move and stays.
+        using var moved = hosts.MoveScope(SignInHosts.LedgerRead, "billing-api");
+        using var after = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(narrowedTokens));
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
         using var afterTokens = await ReadJson(after);
         using var afterToken = AccessToken(afterTokens);
         Assert.Equal(["orders-api"], Audiences(afterToken));
+        Assert.Contains("orders-api", ScopeClaim(afterToken), StringComparer.Ordinal);
+        Assert.DoesNotContain("ledger.read", ScopeClaim(afterToken), StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refresh_of_a_grant_with_no_api_audience_does_not_gain_one_when_an_api_takes_a_scope_of_it()
+    {
+        using var tokens = await SignInAsync("openid email offline_access");
+
+        using var assigned = hosts.AssignScope("email", SignInHosts.OrdersApi);
+        using var response = await PostRefreshAsync(hosts.NewBrowser(), RefreshToken(tokens));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var refreshed = await ReadJson(response);
+        using var accessToken = AccessToken(refreshed);
+        Assert.False(accessToken.RootElement.TryGetProperty("aud", out _));
+        Assert.DoesNotContain("email", ScopeClaim(accessToken), StringComparer.Ordinal);
     }
 
     [Fact]
