@@ -7,7 +7,7 @@
 
   <!-- Analyzers, referenced by every project through Directory.Build.props. -->
   <ItemGroup>
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.357" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
     <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
     <PackageVersion Include="ZeroAlloc.Analyzers" Version="1.13.2" />
   </ItemGroup>
