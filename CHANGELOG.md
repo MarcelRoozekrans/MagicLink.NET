@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.6...v0.2.7) (2026-12-19)
+
+
+### Bug Fixes
+
+* Keep the grant's audiences when a scope moves to another API ([ac64071](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/ac64071009806e2489cf73450a1dfc76d866490c)), refs [#165](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/165)
+
 ## [0.2.6](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.5...v0.2.6) (2026-12-18)
 
 
