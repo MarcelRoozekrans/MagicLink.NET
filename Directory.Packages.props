@@ -44,7 +44,7 @@
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <PackageVersion Include="ZeroAlloc.ORM" Version="3.0.2" />
     <PackageVersion Include="ZeroAlloc.ORM.Generator" Version="3.0.2" />
-    <PackageVersion Include="ZeroAlloc.Scheduling" Version="3.0.3" />
+    <PackageVersion Include="ZeroAlloc.Scheduling" Version="3.0.4" />
     <PackageVersion Include="ZeroAlloc.Scheduling.Orm" Version="3.0.3" />
   </ItemGroup>
 
