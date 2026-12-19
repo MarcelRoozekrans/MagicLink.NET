@@ -140,21 +140,15 @@ internal static partial class MagicLinkEndpoints
         // Without a scope parameter a refresh keeps every scope of the refresh token; OpenIddict has already refused
         // a scope parameter that asks for more than that. A moved scope leaves the refresh token's own scopes too,
         // but the scopes this request does not ask for stay in it, so a narrowed refresh does not narrow the grant.
-        var grant = GrantAudiences(principal);
+        // The grant's record rides along unchanged in claims that go into no token.
+        var grant = GrantScopes(principal);
         var held = KeepGrantScopes(context, principal.GetScopes(), grant, out var dropped);
         var requested = request.GetScopes();
         var kept = requested.IsEmpty ? held : requested.Where(held.Contains).ToImmutableArray();
-        if (kept.IsEmpty)
+        if (dropped && kept.IsEmpty)
         {
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope asked for now belongs to another API than the one it was authorized for.")).ConfigureAwait(false);
             return false;
-        }
-
-        // The grant's audiences ride along unchanged in a claim that goes into no token, because a narrowed refresh
-        // narrows the resources of the rolled refresh token.
-        if (!grant.IsDefault)
-        {
-            StoreGrantAudiences(principal, grant);
         }
 
         if (dropped)
@@ -181,16 +175,15 @@ internal static partial class MagicLinkEndpoints
             return false;
         }
 
-        // The approval's resources are the grant; the claim keeps them through every later refresh.
-        var grant = GrantAudiences(principal, principal.GetResources());
+        // The approval recorded the API of each scope; the claims keep that record through every later refresh.
+        var grant = GrantScopes(principal);
         var kept = KeepGrantScopes(context, principal.GetScopes(), grant, out var dropped);
-        if (kept.IsEmpty)
+        if (dropped && kept.IsEmpty)
         {
             await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "Every scope of the approved device now belongs to another API than the one it was approved for.")).ConfigureAwait(false);
             return false;
         }
 
-        StoreGrantAudiences(principal, grant);
         if (dropped)
         {
             principal.SetScopes(kept);
@@ -201,64 +194,74 @@ internal static partial class MagicLinkEndpoints
         return true;
     }
 
-    /// <summary>The private claim that carries the audiences a grant was authorized for through every refresh.</summary>
-    private const string GrantAudiencesClaim = "magiclink_grant_audiences";
-
-    /// <summary>Sets the resources of a new grant and the claim that keeps them as the grant's audiences through every refresh.</summary>
-    internal static void SetGrantAudiences(HttpContext context, ClaimsIdentity identity)
-    {
-        var audiences = AudiencesOf(context, identity.GetScopes());
-        identity.SetResources(audiences);
-        StoreGrantAudiences(identity, [.. audiences]);
-    }
+    /// <summary>
+    /// The private claim that carries, through every refresh, the API each scope of the grant was authorized for: one
+    /// value per API scope, the scope and the API's audience separated by a space, which a scope never contains.
+    /// </summary>
+    private const string GrantScopesClaim = "magiclink_grant_scopes";
 
     /// <summary>
-    /// The private claim that says the grant's audiences were recorded. A grant authorized for no audience has no
-    /// audience claim at all, so this marker is what tells it from a token that predates the record.
+    /// The private claim that says the grant's record was made. A grant authorized for no API scope has no
+    /// <see cref="GrantScopesClaim"/> at all, so this marker is what tells it from a token that predates the record.
     /// </summary>
     private const string GrantRecordedClaim = "magiclink_grant_recorded";
 
-    private static void StoreGrantAudiences(ClaimsIdentity identity, ImmutableArray<string> audiences)
+    /// <summary>Sets the resources of a new grant and the claims that record the API of each of its scopes.</summary>
+    internal static void SetGrantAudiences(HttpContext context, ClaimsIdentity identity)
     {
-        identity.SetClaims(GrantAudiencesClaim, audiences);
+        var scopes = identity.GetScopes();
+        identity.SetResources(AudiencesOf(context, scopes));
+        var registry = context.RequestServices.GetService<ApiRegistry>();
+        var record = ImmutableArray.CreateBuilder<string>();
+        foreach (var scope in scopes)
+        {
+            if (registry?.AudienceOf(scope) is { } audience)
+            {
+                record.Add(scope + " " + audience);
+            }
+        }
+
+        identity.SetClaims(GrantScopesClaim, record.ToImmutable());
         identity.SetClaim(GrantRecordedClaim, "true");
     }
 
-    private static void StoreGrantAudiences(ClaimsPrincipal principal, ImmutableArray<string> audiences)
-    {
-        principal.SetClaims(GrantAudiencesClaim, audiences);
-        principal.SetClaim(GrantRecordedClaim, "true");
-    }
-
     /// <summary>
-    /// The audiences the grant was authorized for, from the claim set at sign-in or device approval; else
-    /// <paramref name="fallback"/>. A refresh token from before the claim existed has no reliable record, because its
-    /// resources may have been narrowed, so there the default array means the grant is not restricted, as it was then.
+    /// The API audience each scope of the grant was authorized for, from the claims set at sign-in or device approval; a
+    /// scope that no API owned then is not in it. Null for a token from before the record existed: its resources may
+    /// have been narrowed, so it has no reliable record, and the grant is not restricted, as it was then.
     /// </summary>
-    private static ImmutableArray<string> GrantAudiences(ClaimsPrincipal principal, ImmutableArray<string> fallback = default)
+    private static Dictionary<string, string>? GrantScopes(ClaimsPrincipal principal)
     {
-        var carried = principal.GetClaims(GrantAudiencesClaim);
-        if (!carried.IsEmpty)
+        if (!principal.HasClaim(GrantRecordedClaim))
         {
-            return carried;
+            return null;
         }
 
-        // Recorded as empty: the person authorized no API, and a scope an API owns later is not part of that.
-        return principal.HasClaim(GrantRecordedClaim) ? [] : fallback;
+        var grant = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var value in principal.GetClaims(GrantScopesClaim))
+        {
+            var space = value.IndexOf(' ', StringComparison.Ordinal);
+            if (space > 0)
+            {
+                grant[value[..space]] = value[(space + 1)..];
+            }
+        }
+
+        return grant;
     }
 
     /// <summary>
-    /// The <paramref name="scopes"/> left once an API scope whose current audience is not among the grant's audiences is
-    /// taken out; <paramref name="dropped"/> says whether one was.
+    /// The <paramref name="scopes"/> left once an API scope is taken out whose current audience is not the one the grant
+    /// authorized it for; <paramref name="dropped"/> says whether one was.
     /// </summary>
-    private static ImmutableArray<string> KeepGrantScopes(HttpContext context, ImmutableArray<string> scopes, ImmutableArray<string> grant, out bool dropped)
+    private static ImmutableArray<string> KeepGrantScopes(HttpContext context, ImmutableArray<string> scopes, Dictionary<string, string>? grant, out bool dropped)
     {
-        var registry = grant.IsDefault ? null : context.RequestServices.GetService<ApiRegistry>();
+        var registry = grant is null ? null : context.RequestServices.GetService<ApiRegistry>();
         var kept = ImmutableArray.CreateBuilder<string>();
         foreach (var scope in scopes)
         {
             var owner = registry?.AudienceOf(scope);
-            if (owner is null || grant.Contains(owner, StringComparer.Ordinal))
+            if (owner is null || (grant!.TryGetValue(scope, out var authorized) && string.Equals(authorized, owner, StringComparison.Ordinal)))
             {
                 kept.Add(scope);
             }
