@@ -154,7 +154,7 @@ internal static partial class MagicLinkEndpoints
         // narrows the resources of the rolled refresh token.
         if (!grant.IsDefault)
         {
-            principal.SetClaims(GrantAudiencesClaim, grant);
+            StoreGrantAudiences(principal, grant);
         }
 
         if (dropped)
@@ -190,7 +190,7 @@ internal static partial class MagicLinkEndpoints
             return false;
         }
 
-        principal.SetClaims(GrantAudiencesClaim, grant);
+        StoreGrantAudiences(principal, grant);
         if (dropped)
         {
             principal.SetScopes(kept);
@@ -209,7 +209,25 @@ internal static partial class MagicLinkEndpoints
     {
         var audiences = AudiencesOf(context, identity.GetScopes());
         identity.SetResources(audiences);
-        identity.SetClaims(GrantAudiencesClaim, [.. audiences]);
+        StoreGrantAudiences(identity, [.. audiences]);
+    }
+
+    /// <summary>
+    /// The private claim that says the grant's audiences were recorded. A grant authorized for no audience has no
+    /// audience claim at all, so this marker is what tells it from a token that predates the record.
+    /// </summary>
+    private const string GrantRecordedClaim = "magiclink_grant_recorded";
+
+    private static void StoreGrantAudiences(ClaimsIdentity identity, ImmutableArray<string> audiences)
+    {
+        identity.SetClaims(GrantAudiencesClaim, audiences);
+        identity.SetClaim(GrantRecordedClaim, "true");
+    }
+
+    private static void StoreGrantAudiences(ClaimsPrincipal principal, ImmutableArray<string> audiences)
+    {
+        principal.SetClaims(GrantAudiencesClaim, audiences);
+        principal.SetClaim(GrantRecordedClaim, "true");
     }
 
     /// <summary>
@@ -220,7 +238,13 @@ internal static partial class MagicLinkEndpoints
     private static ImmutableArray<string> GrantAudiences(ClaimsPrincipal principal, ImmutableArray<string> fallback = default)
     {
         var carried = principal.GetClaims(GrantAudiencesClaim);
-        return carried.IsEmpty ? fallback : carried;
+        if (!carried.IsEmpty)
+        {
+            return carried;
+        }
+
+        // Recorded as empty: the person authorized no API, and a scope an API owns later is not part of that.
+        return principal.HasClaim(GrantRecordedClaim) ? [] : fallback;
     }
 
     /// <summary>
