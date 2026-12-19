@@ -156,6 +156,40 @@ public class SignInHosts : IAsyncLifetime
         await WritePeopleFileAsync();
     }
 
+    /// <summary>
+    /// Makes the API with <paramref name="audience"/> own <paramref name="scope"/>, as an operator who moved it in code or
+    /// settings would, until the result is disposed. Only a test needs it: a host registers its APIs once at start-up.
+    /// </summary>
+    internal IDisposable MoveScope(string scope, string audience)
+    {
+        var registry = MagicLinkServices.GetRequiredService<ApiRegistry>();
+        var map = (Dictionary<string, string>)typeof(ApiRegistry)
+            .GetField("_audienceByScope", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(registry)!;
+        var before = map[scope];
+        map[scope] = audience;
+        return new Undo(() => map[scope] = before);
+    }
+
+    /// <summary>
+    /// Makes the API with <paramref name="audience"/> own <paramref name="scope"/>, which no API owned, until the result is
+    /// disposed: an operator who gave an existing scope to an API.
+    /// </summary>
+    internal IDisposable AssignScope(string scope, string audience)
+    {
+        var registry = MagicLinkServices.GetRequiredService<ApiRegistry>();
+        var map = (Dictionary<string, string>)typeof(ApiRegistry)
+            .GetField("_audienceByScope", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(registry)!;
+        map.Add(scope, audience);
+        return new Undo(() => map.Remove(scope));
+    }
+
+    private sealed class Undo(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
     public async ValueTask InitializeAsync()
     {
         await WritePeopleFileAsync();
@@ -290,6 +324,7 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.GrantTypes.RefreshToken,
                 Permissions.Scopes.Email,
                 Permissions.Prefixes.Scope + OrdersApi,
+                Permissions.Prefixes.Scope + LedgerWrite,
             },
         });
     }
