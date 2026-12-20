@@ -156,6 +156,8 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
     [InlineData("login_hint_token", "x")]
     [InlineData("id_token_hint", "x")]
     [InlineData("client_notification_token", "x")]
+    [InlineData("request", "x")]
+    [InlineData("request_uri", "https://x.test/r")]
     public async Task A_request_that_does_not_fit_poll_mode_gets_invalid_request(string name, string? value)
     {
         var form = Form();
@@ -170,6 +172,34 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
 
         using var response = await PostAsync(form);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_repeated_parameter_gets_invalid_request()
+    {
+        var pairs = Form().Select(static p => p).Append(new("binding_message", "second")).ToList();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new FormUrlEncodedContent(pairs) };
+        using var response = await hosts.NewBrowser().SendAsync(request);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task Basic_credentials_together_with_a_body_secret_get_invalid_request()
+    {
+        var form = Form();
+        form.Remove("client_id");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new FormUrlEncodedContent(form) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(SignInHosts.CibaClientId + ":" + SignInHosts.CibaSecret)));
+        using var response = await hosts.NewBrowser().SendAsync(request);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_request_that_is_not_form_urlencoded_gets_invalid_request()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        using var response = await hosts.NewBrowser().SendAsync(request);
         Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
     }
 

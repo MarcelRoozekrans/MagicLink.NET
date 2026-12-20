@@ -67,14 +67,22 @@ internal static partial class CibaEndpoint
     /// <summary>Answers a backchannel authentication request.</summary>
     public static async Task HandleAsync(HttpContext context)
     {
-        if (!context.Request.HasFormContentType)
+        var services = context.RequestServices;
+        var unsuitable = Unsuitable(context);
+        if (unsuitable is not null)
         {
-            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, "The request must be a form post.").ConfigureAwait(false);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, unsuitable).ConfigureAwait(false);
             return;
         }
 
         var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
-        var services = context.RequestServices;
+        var malformed = Malformed(context, form);
+        if (malformed is not null)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, malformed).ConfigureAwait(false);
+            return;
+        }
+
         var applications = services.GetRequiredService<IOpenIddictApplicationManager>();
 
         var application = await AuthenticateAsync(context, form, applications).ConfigureAwait(false);
@@ -117,6 +125,37 @@ internal static partial class CibaEndpoint
 
         var authReqId = await StoreAsync(context, application, applications, email, form["binding_message"].ToString(), scopes, lifetime).ConfigureAwait(false);
         await WriteAcceptedAsync(context, authReqId, lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>What is wrong with the transport of the request, or null: it needs HTTPS and a form body.</summary>
+    private static string? Unsuitable(HttpContext context)
+    {
+        var transport = context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddict.Server.AspNetCore.OpenIddictServerAspNetCoreOptions>>().CurrentValue;
+        if (!transport.DisableTransportSecurityRequirement && !context.Request.IsHttps)
+        {
+            return "This endpoint requires HTTPS.";
+        }
+
+        return Microsoft.Net.Http.Headers.MediaTypeHeaderValue.TryParse(context.Request.ContentType, out var mediaType)
+            && string.Equals(mediaType.MediaType.Value, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : "The request must be an application/x-www-form-urlencoded post.";
+    }
+
+    /// <summary>What is wrong with how the request is sent, or null: repeated parameters and two authentication methods.</summary>
+    private static string? Malformed(HttpContext context, IFormCollection form)
+    {
+        foreach (var name in new[] { Parameters.ClientId, Parameters.ClientSecret, Parameters.Scope, "login_hint", "binding_message", "requested_expiry" })
+        {
+            if (form.TryGetValue(name, out var values) && values.Count > 1)
+            {
+                return name + " must not be repeated.";
+            }
+        }
+
+        return context.Request.Headers.Authorization.ToString().StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) && form.ContainsKey(Parameters.ClientSecret)
+            ? "The client must use one authentication method."
+            : null;
     }
 
     /// <summary>Whether every scope exists and the client may have it; <c>offline_access</c> needs the refresh token grant.</summary>
@@ -234,7 +273,7 @@ internal static partial class CibaEndpoint
             return "The scope must include openid.";
         }
 
-        foreach (var unsupported in new[] { "login_hint_token", "id_token_hint", "client_notification_token" })
+        foreach (var unsupported in new[] { "request", "request_uri", "login_hint_token", "id_token_hint", "client_notification_token" })
         {
             if (form.ContainsKey(unsupported))
             {
