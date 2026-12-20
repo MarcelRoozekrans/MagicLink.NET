@@ -1,0 +1,278 @@
+using System.Buffers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenIddict.Abstractions;
+using OpenIddict.Server;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace MagicLink;
+
+/// <summary>
+/// The CIBA backchannel authentication endpoint, poll mode only. OpenIddict has no such endpoint, so this one
+/// authenticates the client itself and stores each open request as an OpenIddict token entry.
+/// </summary>
+internal static partial class CibaEndpoint
+{
+    public const string Path = "connect/ciba";
+
+    /// <summary>The token type of an open CIBA request.</summary>
+    public const string TokenType = "urn:magiclink:ciba-request";
+
+    /// <summary>The status of a request nobody has decided yet.</summary>
+    public const string PendingStatus = "pending";
+
+    /// <summary>The property that holds the request's <c>binding_message</c>.</summary>
+    public const string BindingMessageProperty = "binding_message";
+
+    /// <summary>The property that holds the request's scopes, separated by spaces.</summary>
+    public const string ScopesProperty = "scopes";
+
+    public const string UnknownUserId = "unknown_user_id";
+
+    public const int IntervalSeconds = 5;
+
+    public static readonly TimeSpan DefaultLifetime = TimeSpan.FromSeconds(600);
+
+    private const int RequestIdBytes = 32;
+
+    /// <summary>Adds the endpoint and the delivery mode to the discovery document.</summary>
+    public static void AddDiscovery(OpenIddictServerBuilder options) =>
+        options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
+            .UseInlineHandler(static context =>
+            {
+                var issuer = (context.Issuer ?? context.Options.Issuer!).AbsoluteUri.TrimEnd('/');
+                context.Metadata["backchannel_authentication_endpoint"] = issuer + "/" + Path;
+                context.Metadata["backchannel_token_delivery_modes_supported"] = new OpenIddictParameter(JsonDocument.Parse("[\"poll\"]").RootElement.Clone());
+                return default;
+            })
+            .SetOrder(int.MaxValue - 100_000)
+            .SetType(OpenIddictServerHandlerType.Custom));
+
+    /// <summary>The hash a request is stored under: the <c>auth_req_id</c> itself is never stored.</summary>
+    internal static string Hash(string authReqId) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(authReqId)));
+
+    /// <summary>Answers a backchannel authentication request.</summary>
+    public static async Task HandleAsync(HttpContext context)
+    {
+        if (!context.Request.HasFormContentType)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, "The request must be a form post.").ConfigureAwait(false);
+            return;
+        }
+
+        var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+        var services = context.RequestServices;
+        var applications = services.GetRequiredService<IOpenIddictApplicationManager>();
+
+        var application = await AuthenticateAsync(context, form, applications).ConfigureAwait(false);
+        if (application is null)
+        {
+            context.Response.Headers.WWWAuthenticate = "Basic";
+            await WriteErrorAsync(context, StatusCodes.Status401Unauthorized, Errors.InvalidClient, "The client could not be authenticated.").ConfigureAwait(false);
+            return;
+        }
+
+        if (!await applications.HasPermissionAsync(application, MagicLinkCiba.Permission, context.RequestAborted).ConfigureAwait(false))
+        {
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.UnauthorizedClient, "The client may not use CIBA.").ConfigureAwait(false);
+            return;
+        }
+
+        var scopes = form[Parameters.Scope].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var (problem, lifetime) = Check(form, scopes);
+        if (problem is not null)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, problem).ConfigureAwait(false);
+            return;
+        }
+
+        foreach (var scope in scopes)
+        {
+            if (scope is not (Scopes.OpenId or Scopes.OfflineAccess)
+                && !await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + scope, context.RequestAborted).ConfigureAwait(false))
+            {
+                await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidScope, "The client may not ask for one of the scopes.").ConfigureAwait(false);
+                return;
+            }
+        }
+
+        var email = MagicLinkSession.Normalize(form["login_hint"].ToString());
+        var access = await services.GetRequiredService<ISignInSource>().LookUpAsync(email, context.RequestAborted).ConfigureAwait(false);
+        if (!access.MaySignIn)
+        {
+            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
+            Refused(logger);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, UnknownUserId, "The person is not known.").ConfigureAwait(false);
+            return;
+        }
+
+        var authReqId = await StoreAsync(context, application, applications, email, form["binding_message"].ToString(), scopes, lifetime).ConfigureAwait(false);
+        await WriteAcceptedAsync(context, authReqId, lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>Stores the open request as a token entry under the hash of a new <c>auth_req_id</c>, and returns the id.</summary>
+    private static async Task<string> StoreAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string email, string bindingMessage, string[] scopes, TimeSpan lifetime)
+    {
+        var authReqId = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(RequestIdBytes));
+        var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        var descriptor = new OpenIddictTokenDescriptor
+        {
+            ApplicationId = await applications.GetIdAsync(application, context.RequestAborted).ConfigureAwait(false),
+            Subject = email,
+            Type = TokenType,
+            Status = PendingStatus,
+            ReferenceId = Hash(authReqId),
+            CreationDate = now,
+            ExpirationDate = now + lifetime,
+        };
+        descriptor.Properties[BindingMessageProperty] = JsonString(bindingMessage);
+        descriptor.Properties[ScopesProperty] = JsonString(string.Join(' ', scopes));
+        await context.RequestServices.GetRequiredService<IOpenIddictTokenManager>().CreateAsync(descriptor, context.RequestAborted).ConfigureAwait(false);
+        return authReqId;
+    }
+
+    /// <summary>The client of the request, or null when it did not authenticate as a confidential client.</summary>
+    private static async Task<object?> AuthenticateAsync(HttpContext context, IFormCollection form, IOpenIddictApplicationManager applications)
+    {
+        var (clientId, secret) = ClientCredentials(context, form);
+        var application = clientId is null ? null : await applications.FindByClientIdAsync(clientId, context.RequestAborted).ConfigureAwait(false);
+        if (application is null
+            || string.IsNullOrEmpty(secret)
+            || !string.Equals(await applications.GetClientTypeAsync(application, context.RequestAborted).ConfigureAwait(false), ClientTypes.Confidential, StringComparison.Ordinal)
+            || !await applications.ValidateClientSecretAsync(application, secret, context.RequestAborted).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return application;
+    }
+
+    private static async Task WriteAcceptedAsync(HttpContext context, string authReqId, TimeSpan lifetime)
+    {
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        context.Response.ContentType = "application/json";
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.Pragma = "no-cache";
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("auth_req_id", authReqId);
+            writer.WriteNumber("expires_in", (long)lifetime.TotalSeconds);
+            writer.WriteNumber("interval", IntervalSeconds);
+            writer.WriteEndObject();
+        }
+
+        await context.Response.Body.WriteAsync(buffer.WrittenMemory, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    /// <summary>What is wrong with the request's own parameters, or null, and the lifetime it asks for.</summary>
+    private static (string? Problem, TimeSpan Lifetime) Check(IFormCollection form, string[] scopes)
+    {
+        var problem = Invalid(form, scopes);
+        if (problem is not null || !form.TryGetValue("requested_expiry", out var requested))
+        {
+            return (problem, DefaultLifetime);
+        }
+
+        if (!long.TryParse(requested.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds < 1)
+        {
+            return ("requested_expiry must be a positive number of seconds.", DefaultLifetime);
+        }
+
+        return (null, TimeSpan.FromSeconds(Math.Min(seconds, (long)DefaultLifetime.TotalSeconds)));
+    }
+
+    /// <summary>What is wrong with the request's own parameters, or null.</summary>
+    private static string? Invalid(IFormCollection form, string[] scopes)
+    {
+        if (string.IsNullOrWhiteSpace(form["login_hint"].ToString()))
+        {
+            return "login_hint is required.";
+        }
+
+        if (string.IsNullOrWhiteSpace(form["binding_message"].ToString()))
+        {
+            return "binding_message is required.";
+        }
+
+        if (!scopes.Contains(Scopes.OpenId, StringComparer.Ordinal))
+        {
+            return "The scope must include openid.";
+        }
+
+        foreach (var unsupported in new[] { "login_hint_token", "id_token_hint", "client_notification_token" })
+        {
+            if (form.ContainsKey(unsupported))
+            {
+                return unsupported + " is not supported: only poll mode with login_hint is.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The client's credentials, from <c>client_secret_basic</c> or <c>client_secret_post</c>.</summary>
+    private static (string? ClientId, string? Secret) ClientCredentials(HttpContext context, IFormCollection form)
+    {
+        var header = context.Request.Headers.Authorization.ToString();
+        if (header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(header["Basic ".Length..].Trim()));
+                var colon = decoded.IndexOf(':', StringComparison.Ordinal);
+                if (colon > 0)
+                {
+                    return (Uri.UnescapeDataString(decoded[..colon].Replace('+', ' ')), Uri.UnescapeDataString(decoded[(colon + 1)..].Replace('+', ' ')));
+                }
+            }
+            catch (FormatException)
+            {
+            }
+
+            return (null, null);
+        }
+
+        var id = form[Parameters.ClientId].ToString();
+        return (id.Length == 0 ? null : id, form[Parameters.ClientSecret].ToString());
+    }
+
+    private static JsonElement JsonString(string value)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStringValue(value);
+        }
+
+        using var document = JsonDocument.Parse(buffer.WrittenMemory);
+        return document.RootElement.Clone();
+    }
+
+    private static async Task WriteErrorAsync(HttpContext context, int status, string error, string description)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "application/json";
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.Pragma = "no-cache";
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("error", error);
+            writer.WriteString("error_description", description);
+            writer.WriteEndObject();
+        }
+
+        await context.Response.Body.WriteAsync(buffer.WrittenMemory, context.RequestAborted).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A CIBA request named a person who may not sign in, by the source of who may sign in; nothing is stored.")]
+    private static partial void Refused(ILogger logger);
+}

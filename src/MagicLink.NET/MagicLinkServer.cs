@@ -89,6 +89,11 @@ internal static class MagicLinkServer
         // provider, criterion 3).
         options.AllowDeviceAuthorizationFlow();
 
+        // A client asks for a person's approval of one action with CIBA, poll mode (Spec: approve an action through CIBA).
+        // OpenIddict has no CIBA support, so the grant type is a custom flow and the endpoint is MagicLink.NET's own.
+        options.AllowCustomFlow(MagicLinkCiba.GrantType);
+        CibaEndpoint.AddDiscovery(options);
+
         options.RegisterScopes(Scopes.OpenId, Scopes.Email, Scopes.OfflineAccess);
         options.RegisterClaims(Claims.Subject, Claims.Email, Claims.EmailVerified, Claims.AuthenticationTime, MagicLinkIdentity.GroupsClaim);
 

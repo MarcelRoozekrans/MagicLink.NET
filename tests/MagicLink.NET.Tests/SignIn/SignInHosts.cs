@@ -35,6 +35,18 @@ public class SignInHosts : IAsyncLifetime
     /// <summary>A client with the authorization code flow that is allowed no API scope.</summary>
     public const string NarrowClientId = "test-narrow";
 
+    /// <summary>A confidential client allowed CIBA, with <see cref="CibaSecret"/>.</summary>
+    public const string CibaClientId = "test-ciba";
+
+    /// <summary>A confidential client that is not allowed CIBA.</summary>
+    public const string NoCibaClientId = "test-no-ciba";
+
+    /// <summary>A public client that has the CIBA permission.</summary>
+    public const string PublicCibaClientId = "test-public-ciba";
+
+    /// <summary>The secret of the confidential test clients.</summary>
+    public const string CibaSecret = "ciba-secret";
+
     /// <summary>The person who signs in, written as a person might type it.</summary>
     public const string Person = " Person@Example.com ";
 
@@ -312,6 +324,7 @@ public class SignInHosts : IAsyncLifetime
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         });
+        await RegisterCibaClientsAsync(manager);
         await manager.CreateAsync(new OpenIddictApplicationDescriptor
         {
             ClientId = CliClientId,
@@ -326,6 +339,30 @@ public class SignInHosts : IAsyncLifetime
                 Permissions.Prefixes.Scope + OrdersApi,
                 Permissions.Prefixes.Scope + LedgerWrite,
             },
+        });
+    }
+
+    private static async Task RegisterCibaClientsAsync(IOpenIddictApplicationManager manager)
+    {
+        await manager.CreateAsync(new OpenIddictApplicationDescriptor
+        {
+            ClientId = CibaClientId,
+            ClientSecret = CibaSecret,
+            ClientType = ClientTypes.Confidential,
+            Permissions = { Permissions.Endpoints.Token, MagicLinkCiba.Permission },
+        });
+        await manager.CreateAsync(new OpenIddictApplicationDescriptor
+        {
+            ClientId = NoCibaClientId,
+            ClientSecret = CibaSecret,
+            ClientType = ClientTypes.Confidential,
+            Permissions = { Permissions.Endpoints.Token },
+        });
+        await manager.CreateAsync(new OpenIddictApplicationDescriptor
+        {
+            ClientId = PublicCibaClientId,
+            ClientType = ClientTypes.Public,
+            Permissions = { Permissions.Endpoints.Token, MagicLinkCiba.Permission },
         });
     }
 

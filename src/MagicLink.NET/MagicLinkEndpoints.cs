@@ -34,6 +34,7 @@ internal static partial class MagicLinkEndpoints
 
         endpoints.MapMethods("/" + AuthorizationPath, [HttpMethods.Get, HttpMethods.Post], new RequestDelegate(AuthorizeAsync));
         endpoints.MapPost("/" + TokenPath, new RequestDelegate(TokenAsync));
+        endpoints.MapPost("/" + CibaEndpoint.Path, new RequestDelegate(CibaEndpoint.HandleAsync));
         endpoints.MapSignInPage();
         endpoints.MapDevicePage();
         return endpoints;
