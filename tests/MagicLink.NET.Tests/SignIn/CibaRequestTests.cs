@@ -30,6 +30,26 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
         Assert.NotNull(stored);
         Assert.Equal(SignInHosts.NormalizedPerson, await tokens.GetSubjectAsync(stored, Cancel));
         Assert.Equal(CibaEndpoint.TokenType, await tokens.GetTypeAsync(stored, Cancel));
+        Assert.Equal(CibaEndpoint.PendingStatus, await tokens.GetStatusAsync(stored, Cancel));
+        var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var client = await applications.FindByClientIdAsync(SignInHosts.CibaClientId, Cancel);
+        Assert.Equal(await applications.GetIdAsync(client!, Cancel), await tokens.GetApplicationIdAsync(stored, Cancel));
+        Assert.InRange((await tokens.GetExpirationDateAsync(stored, Cancel))!.Value, hosts.Clock.GetUtcNow().AddSeconds(590), hosts.Clock.GetUtcNow().AddSeconds(601));
+        var properties = await tokens.GetPropertiesAsync(stored, Cancel);
+        Assert.Equal("Transfer 10 euro", properties[CibaEndpoint.BindingMessageProperty].GetString());
+        Assert.Equal("openid", properties[CibaEndpoint.ScopesProperty].GetString());
+    }
+
+    [Theory]
+    [InlineData("openid offline_access")]
+    [InlineData("openid email")]
+    [InlineData("openid no-such-scope")]
+    public async Task A_scope_the_client_may_not_have_gets_invalid_scope(string scope)
+    {
+        var form = Form();
+        form["scope"] = scope;
+        using var response = await PostAsync(form);
+        Assert.Equal("invalid_scope", await Oidc.ErrorOf(response));
     }
 
     [Fact]
@@ -102,9 +122,15 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     [Theory]
-    [InlineData(SignInHosts.UnlistedPerson)]
-    public async Task An_address_the_source_refuses_gets_unknown_user_id_and_nothing_is_stored(string address)
+    [InlineData(SignInHosts.UnlistedPerson, false)]
+    [InlineData(SignInHosts.LeavesLaterPerson, true)]
+    public async Task An_address_the_source_refuses_gets_unknown_user_id_and_nothing_is_stored(string address, bool removeFirst)
     {
+        if (removeFirst)
+        {
+            await hosts.RemoveFromFileAsync(address);
+        }
+
         var form = Form();
         form["login_hint"] = address;
         form["binding_message"] = "refused-" + Guid.NewGuid().ToString("N");

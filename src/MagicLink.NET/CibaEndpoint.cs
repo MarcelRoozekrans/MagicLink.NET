@@ -40,6 +40,14 @@ internal static partial class CibaEndpoint
 
     private const int RequestIdBytes = 32;
 
+    private static readonly JsonElement DeliveryModes = ParseDeliveryModes();
+
+    private static JsonElement ParseDeliveryModes()
+    {
+        using var document = JsonDocument.Parse("[\"poll\"]");
+        return document.RootElement.Clone();
+    }
+
     /// <summary>Adds the endpoint and the delivery mode to the discovery document.</summary>
     public static void AddDiscovery(OpenIddictServerBuilder options) =>
         options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
@@ -47,7 +55,7 @@ internal static partial class CibaEndpoint
             {
                 var issuer = (context.Issuer ?? context.Options.Issuer!).AbsoluteUri.TrimEnd('/');
                 context.Metadata["backchannel_authentication_endpoint"] = issuer + "/" + Path;
-                context.Metadata["backchannel_token_delivery_modes_supported"] = new OpenIddictParameter(JsonDocument.Parse("[\"poll\"]").RootElement.Clone());
+                context.Metadata["backchannel_token_delivery_modes_supported"] = new OpenIddictParameter(DeliveryModes);
                 return default;
             })
             .SetOrder(int.MaxValue - 100_000)
@@ -83,7 +91,7 @@ internal static partial class CibaEndpoint
             return;
         }
 
-        var scopes = form[Parameters.Scope].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var scopes = form[Parameters.Scope].ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
         var (problem, lifetime) = Check(form, scopes);
         if (problem is not null)
         {
@@ -91,14 +99,10 @@ internal static partial class CibaEndpoint
             return;
         }
 
-        foreach (var scope in scopes)
+        if (!await ScopesAllowedAsync(context, application, applications, scopes).ConfigureAwait(false))
         {
-            if (scope is not (Scopes.OpenId or Scopes.OfflineAccess)
-                && !await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + scope, context.RequestAborted).ConfigureAwait(false))
-            {
-                await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidScope, "The client may not ask for one of the scopes.").ConfigureAwait(false);
-                return;
-            }
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidScope, "The client may not ask for one of the scopes.").ConfigureAwait(false);
+            return;
         }
 
         var email = MagicLinkSession.Normalize(form["login_hint"].ToString());
@@ -113,6 +117,30 @@ internal static partial class CibaEndpoint
 
         var authReqId = await StoreAsync(context, application, applications, email, form["binding_message"].ToString(), scopes, lifetime).ConfigureAwait(false);
         await WriteAcceptedAsync(context, authReqId, lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether every scope exists and the client may have it; <c>offline_access</c> needs the refresh token grant.</summary>
+    private static async Task<bool> ScopesAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string[] scopes)
+    {
+        var services = context.RequestServices;
+        var scopeManager = services.GetRequiredService<IOpenIddictScopeManager>();
+        var registered = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue.Scopes;
+        foreach (var scope in scopes)
+        {
+            var allowed = scope switch
+            {
+                Scopes.OpenId => true,
+                Scopes.OfflineAccess => await applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, context.RequestAborted).ConfigureAwait(false),
+                _ => (registered.Contains(scope) || await scopeManager.FindByNameAsync(scope, context.RequestAborted).ConfigureAwait(false) is not null)
+                    && await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + scope, context.RequestAborted).ConfigureAwait(false),
+            };
+            if (!allowed)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Stores the open request as a token entry under the hash of a new <c>auth_req_id</c>, and returns the id.</summary>
