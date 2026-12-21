@@ -98,6 +98,38 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
     }
 
     [Fact]
+    public async Task A_decision_that_meets_a_poll_writing_the_same_entry_still_decides()
+    {
+        await EnsureClientsAsync();
+        var conflicts = hosts.RaceConflicts;
+
+        // A poll of the client writes the pending entry between the page's read and its write.
+        var authReqId = await StartAndDecideAsync("approve", raceTheDecision: id => hosts.ChangeTokenAsync(id, static descriptor =>
+            descriptor.Properties["last_poll"] = System.Text.Json.JsonSerializer.SerializeToElement("2000-01-01T00:00:00.0000000+00:00")));
+        Assert.Equal(conflicts + 1, hosts.RaceConflicts); // the decision's write met the poll
+
+        using var tokens = await ReadJson(await PostAsync(authReqId));
+        Assert.True(tokens.RootElement.TryGetProperty("access_token", out _));
+    }
+
+    [Fact]
+    public async Task A_poll_that_meets_the_decision_answers_from_the_decided_entry()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAsync();
+        var conflicts = hosts.RaceConflicts;
+
+        // The person approves between the poll's read and its write.
+        hosts.RaceNextTokenUpdate(id => hosts.ChangeTokenAsync(id, static descriptor => descriptor.Status = ApprovalPage.ApprovedStatus));
+        using var poll = await PostAsync(authReqId);
+
+        Assert.Equal(conflicts + 1, hosts.RaceConflicts); // the poll's write met the decision
+        Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+        using var tokens = await ReadJson(poll);
+        Assert.True(tokens.RootElement.TryGetProperty("access_token", out _));
+    }
+
+    [Fact]
     public async Task A_denied_request_gets_access_denied()
     {
         await EnsureClientsAsync();
@@ -196,7 +228,7 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
 
     private string _lastText = "";
 
-    private async Task<string> StartAndDecideAsync(string decision, string scope = "openid", string person = SignInHosts.Person)
+    private async Task<string> StartAndDecideAsync(string decision, string scope = "openid", string person = SignInHosts.Person, Func<string, Task>? raceTheDecision = null)
     {
         var authReqId = await StartAsync(scope, person);
         ApprovalMessage? mail = null;
@@ -208,6 +240,11 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
         var browser = hosts.NewBrowser();
         using var page = await browser.NavigateAsync(mail.Link);
         var form = await HtmlForm.ReadAsync(page);
+        if (raceTheDecision is not null)
+        {
+            hosts.RaceNextTokenUpdate(raceTheDecision);
+        }
+
         using var decided = await form.SubmitAsync(browser, ("decision", decision));
         Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
         return authReqId;

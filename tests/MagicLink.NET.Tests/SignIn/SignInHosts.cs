@@ -197,6 +197,34 @@ public class SignInHosts : IAsyncLifetime
         return new Undo(() => map.Remove(scope));
     }
 
+    private Func<string, Task>? _race;
+
+    /// <summary>How many armed races made their update meet a concurrency conflict.</summary>
+#pragma warning disable CA1051, SA1401 // a counter the racing manager increments with Interlocked
+    internal int RaceConflicts;
+#pragma warning restore CA1051, SA1401
+
+    /// <summary>
+    /// Arms a race: the next update of a token entry first runs <paramref name="race"/> with the entry's id, which
+    /// changes the same entry elsewhere, so that update meets a real concurrency conflict.
+    /// </summary>
+    internal void RaceNextTokenUpdate(Func<string, Task> race) => _race = race;
+
+    /// <summary>The armed race, once; null when none is armed.</summary>
+    internal Func<string, Task>? TakeRace() => Interlocked.Exchange(ref _race, null);
+
+    /// <summary>Changes a token entry the way another request would: in a scope of its own.</summary>
+    internal async Task ChangeTokenAsync(string id, Action<OpenIddictTokenDescriptor> change)
+    {
+        await using var scope = MagicLinkServices.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var token = await tokens.FindByIdAsync(id) ?? throw new InvalidOperationException("The token entry is gone.");
+        var descriptor = new OpenIddictTokenDescriptor();
+        await tokens.PopulateAsync(descriptor, token);
+        change(descriptor);
+        await tokens.UpdateAsync(token, descriptor);
+    }
+
     private sealed class Undo(Action action) : IDisposable
     {
         public void Dispose() => action();
@@ -282,6 +310,7 @@ public class SignInHosts : IAsyncLifetime
         builder.Services.AddOpenIddict()
             .AddCore(options => options.UsePostgreSql(store => store.ConnectionString = connectionString))
             .AddMagicLinkServer(server => server.SetIssuer(MagicLink).AddEphemeralEncryptionKey().AddEphemeralSigningKey());
+        RacingTokenManager.Register(builder.Services, this);
         builder.Services.AddMagicLinkSignInFile(options => options.Path = PeopleFile);
         builder.Services.AddMagicLinkApi(OrdersApi);
         builder.Services.AddMagicLinkApi(LedgerApi, LedgerRead, LedgerWrite);
