@@ -74,11 +74,11 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
-        await IssueAsync(context, tokens, token, descriptor, now).ConfigureAwait(false);
+        await IssueAsync(context, tokens, token, descriptor, now, application).ConfigureAwait(false);
     }
 
     /// <summary>Issues the tokens of an approved request, once, unless the person may no longer sign in.</summary>
-    private static async Task IssueAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset now)
+    private static async Task IssueAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset now, object application)
     {
         var services = context.RequestServices;
         var email = await tokens.GetSubjectAsync(token, context.RequestAborted).ConfigureAwait(false)
@@ -89,6 +89,17 @@ internal static partial class MagicLinkEndpoints
             var logger = Logger(context);
             CibaRefused(logger);
             await RefuseAsync(context, Errors.AccessDenied, "This email address may no longer sign in.").ConfigureAwait(false);
+            return;
+        }
+
+        var scopes = descriptor.Properties.TryGetValue(CibaEndpoint.ScopesProperty, out var stored) && stored.ValueKind == JsonValueKind.String
+            ? (stored.GetString() ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            : [];
+
+        // The client's permissions count now, not only when the request was made.
+        if (!await CibaEndpoint.ScopesAllowedAsync(context, application, services.GetRequiredService<IOpenIddictApplicationManager>(), scopes).ConfigureAwait(false))
+        {
+            await RefuseAsync(context, Errors.InvalidScope, "The client may no longer ask for one of the scopes.").ConfigureAwait(false);
             return;
         }
 
@@ -104,9 +115,6 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
-        var scopes = descriptor.Properties.TryGetValue(CibaEndpoint.ScopesProperty, out var stored) && stored.ValueKind == JsonValueKind.String
-            ? (stored.GetString() ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            : [];
         var identity = MagicLinkIdentity.Create(email, now, scopes, access.Groups);
         SetGrantAudiences(context, identity);
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);

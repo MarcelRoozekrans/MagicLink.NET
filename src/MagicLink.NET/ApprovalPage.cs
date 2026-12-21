@@ -94,27 +94,38 @@ internal static partial class ApprovalPage
             return;
         }
 
-        var tokens = Tokens(context);
-        var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
-        if (found is not { } request || !request.Open)
-        {
-            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-            return;
-        }
-
         var approved = string.Equals(decision, ApproveValue, StringComparison.Ordinal);
-        var descriptor = new OpenIddictTokenDescriptor();
-        await tokens.PopulateAsync(descriptor, request.Token, context.RequestAborted).ConfigureAwait(false);
-        descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
-        try
+        var tokens = Tokens(context);
+        Found request;
+
+        // A poll of the client writes to a pending entry too, so a lost race is retried while the request stays open.
+        for (var attempt = 0; ; attempt++)
         {
-            await tokens.UpdateAsync(request.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (OpenIddictExceptions.ConcurrencyException)
-        {
-            // Someone decided in the meantime: the request is decided once.
-            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-            return;
+            var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+            if (found is not { } candidate || !candidate.Open)
+            {
+                await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                return;
+            }
+
+            var descriptor = new OpenIddictTokenDescriptor();
+            await tokens.PopulateAsync(descriptor, candidate.Token, context.RequestAborted).ConfigureAwait(false);
+            descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
+            try
+            {
+                await tokens.UpdateAsync(candidate.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
+                request = candidate;
+                break;
+            }
+            catch (OpenIddictExceptions.ConcurrencyException) when (attempt < 4)
+            {
+                // Changed in the meantime: look again, and close only when the request is no longer open.
+            }
+            catch (OpenIddictExceptions.ConcurrencyException)
+            {
+                await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                return;
+            }
         }
 
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");

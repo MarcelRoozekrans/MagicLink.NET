@@ -237,7 +237,7 @@ internal static partial class CibaEndpoint
     }
 
     /// <summary>Whether every scope exists and the client may have it; <c>offline_access</c> needs the refresh token grant.</summary>
-    private static async Task<bool> ScopesAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string[] scopes)
+    internal static async Task<bool> ScopesAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string[] scopes)
     {
         var services = context.RequestServices;
         var scopeManager = services.GetRequiredService<IOpenIddictScopeManager>();

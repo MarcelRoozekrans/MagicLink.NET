@@ -46,6 +46,38 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
     }
 
     [Fact]
+    public async Task A_client_that_lost_the_refresh_token_grant_gets_no_tokens_with_offline_access()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAndDecideAsync("approve", scope: "openid offline_access");
+        await using (var scope = hosts.MagicLinkServices.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            var application = (await manager.FindByClientIdAsync(Client, Cancel))!;
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await manager.PopulateAsync(descriptor, application, Cancel);
+            descriptor.Permissions.Remove(OpenIddictConstants.Permissions.GrantTypes.RefreshToken);
+            await manager.UpdateAsync(application, descriptor, Cancel);
+        }
+
+        try
+        {
+            using var response = await PostAsync(authReqId);
+            Assert.Equal("invalid_scope", await ErrorOf(response));
+        }
+        finally
+        {
+            await using var scope = hosts.MagicLinkServices.CreateAsyncScope();
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            var application = (await manager.FindByClientIdAsync(Client, Cancel))!;
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await manager.PopulateAsync(descriptor, application, Cancel);
+            descriptor.Permissions.Add(OpenIddictConstants.Permissions.GrantTypes.RefreshToken);
+            await manager.UpdateAsync(application, descriptor, Cancel);
+        }
+    }
+
+    [Fact]
     public async Task A_pending_request_gets_authorization_pending_and_a_quick_second_poll_slow_down()
     {
         await EnsureClientsAsync();
