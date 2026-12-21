@@ -68,6 +68,8 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
     [InlineData(null, 600)]
     [InlineData("120", 120)]
     [InlineData("3600", 600)]
+    [InlineData("0120", 120)]
+    [InlineData("99999999999999999999", 600)]
     public async Task The_requested_expiry_is_honoured_up_to_the_default(string? requested, int expected)
     {
         var form = Form();
@@ -192,6 +194,29 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new FormUrlEncodedContent(form) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(SignInHosts.CibaClientId + ":" + SignInHosts.CibaSecret)));
         using var response = await hosts.NewBrowser().SendAsync(request);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("12s")]
+    public async Task A_requested_expiry_that_is_not_a_positive_number_gets_invalid_request(string requested)
+    {
+        var form = Form();
+        form["requested_expiry"] = requested;
+        using var response = await PostAsync(form);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task A_form_beyond_the_form_limits_gets_invalid_request()
+    {
+        // FormOptions allows 1024 keys by default; reading more throws, which must not become a 500.
+        var pairs = Form().Select(static p => p).Concat(Enumerable.Range(0, 1100).Select(static i => new KeyValuePair<string, string>("extra" + i, "x"))).ToList();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new FormUrlEncodedContent(pairs) };
+        using var response = await hosts.NewBrowser().SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
     }
 

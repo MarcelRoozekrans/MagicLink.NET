@@ -75,11 +75,11 @@ internal static partial class CibaEndpoint
             return;
         }
 
-        var form = await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
-        var malformed = Malformed(context, form);
-        if (malformed is not null)
+        var form = await ReadFormAsync(context).ConfigureAwait(false);
+        var malformed = form is null ? "The request's form could not be read." : Malformed(context, form);
+        if (malformed is not null || form is null)
         {
-            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, malformed).ConfigureAwait(false);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.InvalidRequest, malformed ?? string.Empty).ConfigureAwait(false);
             return;
         }
 
@@ -140,6 +140,22 @@ internal static partial class CibaEndpoint
             && string.Equals(mediaType.MediaType.Value, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)
             ? null
             : "The request must be an application/x-www-form-urlencoded post.";
+    }
+
+    /// <summary>
+    /// The request's form, or null when it breaks a limit of <c>FormOptions</c>, such as too many keys or a value that is
+    /// too long. This endpoint is outside OpenIddict's pipeline, so it turns that into an OAuth error itself.
+    /// </summary>
+    private static async Task<IFormCollection?> ReadFormAsync(HttpContext context)
+    {
+        try
+        {
+            return await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
     /// <summary>What is wrong with how the request is sent, or null: repeated parameters and two authentication methods.</summary>
@@ -247,12 +263,16 @@ internal static partial class CibaEndpoint
             return (problem, DefaultLifetime);
         }
 
-        if (!long.TryParse(requested.ToString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds < 1)
+        // A positive integer of any size: one too big for a long is still longer than the default, so it is capped too.
+        var value = requested.ToString();
+        if (value.Length == 0 || !value.All(char.IsAsciiDigit) || value.TrimStart('0').Length == 0)
         {
             return ("requested_expiry must be a positive number of seconds.", DefaultLifetime);
         }
 
-        return (null, TimeSpan.FromSeconds(Math.Min(seconds, (long)DefaultLifetime.TotalSeconds)));
+        var cap = (long)DefaultLifetime.TotalSeconds;
+        var seconds = long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? Math.Min(parsed, cap) : cap;
+        return (null, TimeSpan.FromSeconds(seconds));
     }
 
     /// <summary>What is wrong with the request's own parameters, or null.</summary>
