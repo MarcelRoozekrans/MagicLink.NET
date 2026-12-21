@@ -23,7 +23,7 @@ internal static partial class MagicLinkEndpoints
     /// Answers a token request of the CIBA grant from the status of the stored request: tokens for an approved one, once,
     /// and the OAuth error that says where the others stand.
     /// </summary>
-    private static async Task CibaTokenAsync(HttpContext context, OpenIddictRequest request)
+    private static async Task CibaTokenAsync(HttpContext context, OpenIddictRequest request, int attempt = 0)
     {
         var services = context.RequestServices;
         var tokens = services.GetRequiredService<IOpenIddictTokenManager>();
@@ -70,7 +70,12 @@ internal static partial class MagicLinkEndpoints
         await tokens.PopulateAsync(descriptor, token, context.RequestAborted).ConfigureAwait(false);
         if (string.Equals(status, CibaEndpoint.PendingStatus, StringComparison.Ordinal))
         {
-            await PollPendingAsync(context, tokens, token, descriptor, now).ConfigureAwait(false);
+            if (!await PollPendingAsync(context, tokens, token, descriptor, now, final: attempt >= 3).ConfigureAwait(false))
+            {
+                // The person decided between the read and the write: answer from the entry as it is now.
+                await CibaTokenAsync(context, request, attempt + 1).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -96,12 +101,17 @@ internal static partial class MagicLinkEndpoints
             ? (stored.GetString() ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)
             : [];
 
-        // The client's permissions count now, not only when the request was made.
-        if (!await CibaEndpoint.ScopesAllowedAsync(context, application, services.GetRequiredService<IOpenIddictApplicationManager>(), scopes).ConfigureAwait(false))
+        // The client's permissions count now, not only when the request was made: a scope it lost is dropped, the rest is issued.
+        var allowedScopes = new List<string>(scopes.Length);
+        foreach (var scope in scopes)
         {
-            await RefuseAsync(context, Errors.InvalidScope, "The client may no longer ask for one of the scopes.").ConfigureAwait(false);
-            return;
+            if (await CibaEndpoint.ScopeAllowedAsync(context, application, services.GetRequiredService<IOpenIddictApplicationManager>(), scope).ConfigureAwait(false))
+            {
+                allowedScopes.Add(scope);
+            }
         }
+
+        scopes = [.. allowedScopes];
 
         // Tokens are issued once: the status changes before they are made, and a concurrent redeem loses.
         descriptor.Status = RedeemedStatus;
@@ -121,7 +131,7 @@ internal static partial class MagicLinkEndpoints
     }
 
     /// <summary>Answers <c>authorization_pending</c>, or <c>slow_down</c> when the client polls sooner than the interval.</summary>
-    private static async Task PollPendingAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset now)
+    private static async Task<bool> PollPendingAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset now, bool final)
     {
         var tooSoon = descriptor.Properties.TryGetValue(LastPollProperty, out var last)
             && last.ValueKind == JsonValueKind.String
@@ -134,12 +144,19 @@ internal static partial class MagicLinkEndpoints
         }
         catch (OpenIddictExceptions.ConcurrencyException)
         {
+            if (!final)
+            {
+                return false;
+            }
+
+            // Another poll wrote at the same time, so this one came too soon.
             tooSoon = true;
         }
 
         await (tooSoon
             ? RefuseAsync(context, Errors.SlowDown, "Poll no sooner than the interval.")
             : RefuseAsync(context, Errors.AuthorizationPending, "The person has not decided yet.")).ConfigureAwait(false);
+        return true;
     }
 
     private static Task RefuseAsync(HttpContext context, string error, string description) =>

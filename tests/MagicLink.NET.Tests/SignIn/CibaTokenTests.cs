@@ -27,6 +27,7 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
         Assert.Equal(SignInHosts.NormalizedPerson, access.RootElement.GetProperty("email").GetString());
         Assert.Equal(SignInHosts.PersonGroups, Strings(access.RootElement.GetProperty("groups")));
         Assert.Equal(SignInHosts.PersonGroups, Strings(id.RootElement.GetProperty("groups")));
+        Assert.Equal(SignInHosts.NormalizedPerson, id.RootElement.GetProperty("sub").GetString());
         Assert.Equal(SignInHosts.NormalizedPerson, id.RootElement.GetProperty("email").GetString());
         Assert.Contains(SignInHosts.LedgerApi, access.RootElement.GetProperty("aud").ToString(), StringComparison.Ordinal);
         Assert.False(tokens.RootElement.TryGetProperty("refresh_token", out _));
@@ -46,7 +47,7 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
     }
 
     [Fact]
-    public async Task A_client_that_lost_the_refresh_token_grant_gets_no_tokens_with_offline_access()
+    public async Task A_client_that_lost_the_refresh_token_grant_gets_tokens_without_a_refresh_token()
     {
         await EnsureClientsAsync();
         var authReqId = await StartAndDecideAsync("approve", scope: "openid offline_access");
@@ -63,7 +64,10 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
         try
         {
             using var response = await PostAsync(authReqId);
-            Assert.Equal("invalid_scope", await ErrorOf(response));
+            using var tokens = await ReadJson(response);
+            Assert.True(tokens.RootElement.TryGetProperty("access_token", out _));
+            Assert.True(tokens.RootElement.TryGetProperty("id_token", out _));
+            Assert.False(tokens.RootElement.TryGetProperty("refresh_token", out _));
         }
         finally
         {
