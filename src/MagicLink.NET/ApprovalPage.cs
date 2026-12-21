@@ -123,7 +123,15 @@ internal static partial class ApprovalPage
             }
             catch (OpenIddictExceptions.ConcurrencyException)
             {
-                await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                // Out of attempts: only a request that is no longer open is closed; an open one can be tried again.
+                var latest = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+                if (latest is not { Open: true })
+                {
+                    await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                    return;
+                }
+
+                await BusyAsync(context).ConfigureAwait(false);
                 return;
             }
         }
@@ -131,6 +139,14 @@ internal static partial class ApprovalPage
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
         Decided(logger, request.Id, approved ? ApprovedStatus : DeniedStatus);
         await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+    }
+
+    private static async Task BusyAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.RetryAfter = "1";
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("The request is busy. Go back and press the button again.", context.RequestAborted).ConfigureAwait(false);
     }
 
     private static async Task<Found?> FindAsync(HttpContext context, IOpenIddictTokenManager tokens, string? value)
