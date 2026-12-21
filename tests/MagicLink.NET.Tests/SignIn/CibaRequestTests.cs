@@ -221,6 +221,16 @@ public sealed class CibaRequestTests(SignInHosts hosts) : IClassFixture<SignInHo
     }
 
     [Fact]
+    public async Task A_request_over_plain_http_gets_invalid_request()
+    {
+        var plain = new UriBuilder(SignInHosts.MagicLink) { Scheme = Uri.UriSchemeHttp, Port = -1, Path = "/connect/ciba" }.Uri;
+        using var request = new HttpRequestMessage(HttpMethod.Post, plain) { Content = new FormUrlEncodedContent(Form()) };
+        using var response = await hosts.NewBrowser().SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid_request", await Oidc.ErrorOf(response));
+    }
+
+    [Fact]
     public async Task A_request_that_is_not_form_urlencoded_gets_invalid_request()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba")) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
