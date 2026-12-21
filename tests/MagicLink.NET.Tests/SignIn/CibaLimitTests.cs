@@ -64,10 +64,12 @@ public sealed class CibaLimitTests(DefaultLimitSignInHosts hosts) : IClassFixtur
 
         var queued = Queued;
         var stored = await StoredCountAsync();
+        var lookUps = hosts.LookUps;
         using var refused = await PostAsync("busy-over", "busy-ciba", SignInHosts.OneGroupPerson);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("access_denied", await Oidc.ErrorOf(refused));
         Assert.Equal(queued, Queued);
+        Assert.Equal(lookUps, hosts.LookUps);
         Assert.Contains(hosts.Logs.Entries, static entry => entry.Message.Contains("busy-ciba", StringComparison.Ordinal));
         Assert.Equal(stored, await StoredCountAsync());
 
