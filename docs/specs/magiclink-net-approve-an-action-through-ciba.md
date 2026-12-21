@@ -48,6 +48,7 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 * *Does OpenIddict support CIBA, or does MagicLink.NET build it as a custom grant type?* Answered: OpenIddict 7.10.1 has no CIBA support, so MagicLink.NET registers the grant type with `AllowCustomFlow`, serves the endpoint itself and stores each open request as an OpenIddict token entry (hash of the `auth_req_id` only).
 * *Is `binding_message` required, or optional with a generic text in the email?* Answered: required; a request without one gets `invalid_request`.
 * *Do the tokens carry the approved action, for example the `binding_message` as a claim, so the app can show what was approved?*
+  *Answered (issue #147): not in this milestone. The tokens carry the same claims as a code sign-in; the `binding_message` stays with the stored request and is not a claim.*
 * *When messaging apps come as a channel, does that change the decision to keep sign-in to email only?*
 
 ## Tasks

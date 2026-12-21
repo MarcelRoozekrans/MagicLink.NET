@@ -401,7 +401,7 @@ internal static partial class CibaEndpoint
         return (id.Length == 0 ? null : id, form[Parameters.ClientSecret].ToString());
     }
 
-    private static JsonElement JsonString(string value)
+    internal static JsonElement JsonString(string value)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
