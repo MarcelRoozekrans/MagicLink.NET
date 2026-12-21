@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.9](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.8...v0.2.9) (2026-12-21)
+
+
+### Features
+
+* Email the approval request and decide it on an Approve/Deny page ([#183](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/183)) ([445d043](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/445d043dd8c0997e64e99e35973a455a5fac7c09))
+
 ## [0.2.8](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.7...v0.2.8) (2026-12-21)
 
 
