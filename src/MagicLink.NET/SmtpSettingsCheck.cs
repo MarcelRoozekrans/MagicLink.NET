@@ -18,7 +18,9 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
     public ValidateOptionsResult Validate(string? name, MagicLinkSmtpOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (services.GetRequiredService<ISignInMessageSender>() is not SmtpSignInMessageSender)
+        var signInSmtp = services.GetRequiredService<ISignInMessageSender>() is SmtpSignInMessageSender;
+        var approvalSmtp = services.GetRequiredService<IApprovalMessageSender>() is SmtpApprovalMessageSender;
+        if (!signInSmtp && !approvalSmtp)
         {
             return ValidateOptionsResult.Skip;
         }
@@ -26,7 +28,7 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
         var failures = new List<string>();
         if (string.IsNullOrWhiteSpace(options.Host))
         {
-            failures.Add("MagicLink.NET sends the sign-in email over SMTP unless another mail sender is registered, so MagicLinkSmtpOptions.Host must be set.");
+            failures.Add($"MagicLink.NET sends {Needs(signInSmtp, approvalSmtp)} over SMTP unless another sender is registered, so MagicLinkSmtpOptions.Host must be set. To avoid SMTP, register your own {Replace(signInSmtp, approvalSmtp)}.");
         }
 
         if (options.Port is <= 0 or > ushort.MaxValue)
@@ -49,6 +51,16 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
             failures.Add("MagicLinkSmtpOptions.Subject must not be empty.");
         }
 
+        if (string.IsNullOrWhiteSpace(options.ApprovalSubject))
+        {
+            failures.Add("MagicLinkSmtpOptions.ApprovalSubject must not be empty.");
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
+
+    private static string Needs(bool signIn, bool approval) => signIn && approval ? "the sign-in email (ISignInMessageSender) and the approval email (IApprovalMessageSender)" : signIn ? "the sign-in email (ISignInMessageSender)" : "the approval email (IApprovalMessageSender)";
+
+    private static string Replace(bool signIn, bool approval) => signIn && approval ? "ISignInMessageSender and IApprovalMessageSender" : signIn ? "ISignInMessageSender" : "IApprovalMessageSender";
 }
+

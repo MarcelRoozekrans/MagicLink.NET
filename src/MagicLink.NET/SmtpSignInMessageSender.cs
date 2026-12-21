@@ -63,7 +63,7 @@ internal sealed class SmtpSignInMessageSender : ISignInMessageSender
     /// MailKit's name for each setting. STARTTLS is required, never "when available": a server that does not offer it
     /// gets no email rather than one sent unencrypted (spec "send the sign-in email", criterion 3).
     /// </summary>
-    private static SecureSocketOptions Socket(MagicLinkSmtpSecurity security) => security switch
+    internal static SecureSocketOptions Socket(MagicLinkSmtpSecurity security) => security switch
     {
         MagicLinkSmtpSecurity.StartTls => SecureSocketOptions.StartTls,
         MagicLinkSmtpSecurity.ImplicitTls => SecureSocketOptions.SslOnConnect,

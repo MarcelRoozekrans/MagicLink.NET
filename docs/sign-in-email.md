@@ -83,6 +83,7 @@ Register it:
 <!-- snippet: SignInEmail_RegisterSender -->
 ```cs
 builder.Services.AddSingleton<ISignInMessageSender, MailServiceSender>();
+builder.Services.AddSingleton<IApprovalMessageSender, ApprovalMailServiceSender>();
 ```
 <!-- endSnippet -->
 
@@ -126,3 +127,32 @@ holds at most 1,000 waiting emails; beyond that a new email is dropped and logge
 
 * [ADR-015: Send sign-in email through a pluggable sender, SMTP by default](https://github.com/MarcelRoozekrans/MagicLink.NET/blob/main/docs/adr/0015-send-sign-in-email-through-a-pluggable-sender-smtp-by-default.md)
 * [Spec: Send the sign-in email through a pluggable sender](https://github.com/MarcelRoozekrans/MagicLink.NET/blob/main/docs/specs/magiclink-net-send-the-sign-in-email-through-a-pluggable-sender.md)
+
+## The approval email
+
+A CIBA request (see the spec "Approve an action through CIBA") sends an approval email to the address in `login_hint`.
+It names the client by its display name, or its client id when it has none, shows the `binding_message` and the expiry,
+and carries a link. The link opens a page with **Approve** and **Deny** buttons; opening it decides nothing, only a POST
+from a button does, and a request is decided once. The email goes through the same kind of background queue with
+retries as the sign-in email, so the backchannel endpoint does not wait for SMTP. A request over the per-address email
+limit or the per-client limit (`MaxSignInsPerClient`, counted per client id here) is answered with `access_denied` and
+sends nothing.
+
+The default sender is SMTP too, with the same settings; its subject is `MagicLinkSmtpOptions.ApprovalSubject`. Implement
+`IApprovalMessageSender` to send it another way:
+
+<!-- snippet: SignInEmail_ApprovalSender -->
+```cs
+public sealed class ApprovalMailServiceSender(MailServiceClient client) : IApprovalMessageSender
+{
+    public async ValueTask SendAsync(ApprovalMessage message, CancellationToken cancellationToken)
+    {
+        await client.SendApprovalAsync(message.Email, message.ClientName, message.BindingMessage, message.Link, message.ExpiresAt, cancellationToken);
+    }
+}
+```
+<!-- endSnippet -->
+
+An `ApprovalMessage` carries `Email`, `ClientName`, `BindingMessage`, `Link`, `ExpiresAt` and `RequestId`. Never log the
+link. The start-up check of the SMTP settings runs while either sender is SMTP. A host that replaces the sign-in sender
+but not the approval sender, and has no SMTP settings, stops at start.

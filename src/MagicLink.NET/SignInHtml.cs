@@ -105,6 +105,32 @@ internal static class SignInHtml
         WriteAsync(context, StatusCodes.Status403Forbidden, "Not signed in", "<h1>Your device is not signed in</h1>" +
             "<p>This email address may not sign in.</p>");
 
+
+    /// <summary>The page the approval email links to: the client, what it asks, and the Approve and Deny buttons.</summary>
+    public static Task ApprovalFormAsync(HttpContext context, AntiforgeryTokenSet antiforgery, string clientName, string bindingMessage, string linkValue) =>
+        WriteAsync(context, StatusCodes.Status200OK, "Approve or deny", new StringBuilder()
+            .Append("<h1>Approve or deny</h1>")
+            .Append("<p>").Append(Encode(clientName)).Append(" asks you to approve this:</p>")
+            .Append("<p><strong>").Append(Encode(bindingMessage)).Append("</strong></p>")
+            .Append("<form method=\"post\" action=\"").Append(Encode(Action(context, ApprovalPage.Path))).Append("\">")
+            .Append(Hidden(antiforgery.FormFieldName, antiforgery.RequestToken!))
+            .Append(Hidden(ApprovalPage.TokenField, linkValue))
+            .Append("<button type=\"submit\" name=\"").Append(ApprovalPage.DecisionField).Append("\" value=\"").Append(ApprovalPage.ApproveValue).Append("\">Approve</button>")
+            .Append("<button type=\"submit\" name=\"").Append(ApprovalPage.DecisionField).Append("\" value=\"").Append(ApprovalPage.DenyValue).Append("\">Deny</button>")
+            .Append("</form>")
+            .ToString());
+
+    /// <summary>The page after a decision.</summary>
+    public static Task ApprovalDecidedAsync(HttpContext context, bool approved) =>
+        WriteAsync(context, StatusCodes.Status200OK, approved ? "Approved" : "Denied", approved
+            ? "<h1>Approved</h1><p>You approved the request. You can close this page.</p>"
+            : "<h1>Denied</h1><p>You denied the request. You can close this page.</p>");
+
+    /// <summary>The page for a request that was already decided, has expired, or is not known.</summary>
+    public static Task ApprovalClosedAsync(HttpContext context) =>
+        WriteAsync(context, StatusCodes.Status410Gone, "Request closed", "<h1>This request is closed</h1>" +
+            "<p>The request was already decided or has expired. Nothing more can be done here.</p>");
+
     /// <summary>The page for a request this page cannot handle, such as a form without its antiforgery token.</summary>
     public static Task BadRequestAsync(HttpContext context) =>
         WriteAsync(context, StatusCodes.Status400BadRequest, "Sign in again", "<h1>Something went wrong</h1>" +

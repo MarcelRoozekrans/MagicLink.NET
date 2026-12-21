@@ -24,6 +24,7 @@ internal static class SignInEmail
     {
         #region SignInEmail_RegisterSender
         builder.Services.AddSingleton<ISignInMessageSender, MailServiceSender>();
+        builder.Services.AddSingleton<IApprovalMessageSender, ApprovalMailServiceSender>();
         #endregion
     }
 }

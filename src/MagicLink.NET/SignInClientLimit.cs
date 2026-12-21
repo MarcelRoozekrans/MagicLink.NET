@@ -13,6 +13,9 @@ namespace MagicLink;
 /// </remarks>
 internal sealed class SignInClientLimit(TimeProvider clock) : SlidingWindowLimit(clock)
 {
+
+    /// <summary>The key a client id counts under at the CIBA backchannel endpoint; it cannot equal an IP address key.</summary>
+    public static string CibaKey(string clientId) => "ciba:" + clientId;
     /// <summary>
     /// The key a client counts under: an IPv4 address as itself, also when a dual-stack socket reports it as an
     /// IPv4-mapped IPv6 address, and an IPv6 address by its /64 network, since one machine usually holds a whole /64.

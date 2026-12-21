@@ -264,6 +264,7 @@ public class SignInHosts : IAsyncLifetime
         builder.Services.AddMagicLinkApi(OrdersApi);
         builder.Services.AddMagicLinkApi(LedgerApi, LedgerRead, LedgerWrite);
         builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
+        builder.Services.AddSingleton<IApprovalMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Logging.AddProvider(Logs);
 

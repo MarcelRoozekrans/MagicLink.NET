@@ -1,0 +1,175 @@
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenIddict.Abstractions;
+
+namespace MagicLink;
+
+/// <summary>
+/// The page the approval email links to: it shows the client and what it asks for, and a person decides with
+/// <b>Approve</b> or <b>Deny</b>. Having the link is what lets a person decide, so the page needs no session. Opening the
+/// link decides nothing (ADR-011): only a POST from one of the buttons does, and a request is decided once.
+/// </summary>
+internal static partial class ApprovalPage
+{
+    /// <summary>Where the link in the approval email points.</summary>
+    public const string Path = "/approve";
+
+    /// <summary>The query and form field with the link value.</summary>
+    public const string TokenField = "token";
+
+    /// <summary>The form field of the buttons.</summary>
+    public const string DecisionField = "decision";
+
+    /// <summary>The value of the Approve button.</summary>
+    public const string ApproveValue = "approve";
+
+    /// <summary>The value of the Deny button.</summary>
+    public const string DenyValue = "deny";
+
+    /// <summary>The status of a request a person approved.</summary>
+    public const string ApprovedStatus = "approved";
+
+    /// <summary>The status of a request a person denied.</summary>
+    public const string DeniedStatus = "denied";
+
+    /// <summary>The property that holds the hash of the link's value.</summary>
+    public const string LinkHashProperty = "link_hash";
+
+    /// <summary>The property that holds the name the client is shown under.</summary>
+    public const string ClientNameProperty = "client_name";
+
+    /// <summary>Maps the page under <see cref="Path"/>.</summary>
+    public static IEndpointRouteBuilder MapApprovalPage(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet(Path, new RequestDelegate(ShowAsync));
+        endpoints.MapPost(Path, new RequestDelegate(DecideAsync));
+        return endpoints;
+    }
+
+    /// <summary>A new link value: at least 128 bits of randomness, joined to the id of the request's token entry.</summary>
+    public static string NewLinkValue(string tokenId, out string hash)
+    {
+        var secret = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        hash = Hash(secret);
+        return tokenId + "." + secret;
+    }
+
+    private static string Hash(string secret) => Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(secret)));
+
+    /// <summary>Shows the request with its buttons; decides nothing, however often it is opened.</summary>
+    private static async Task ShowAsync(HttpContext context)
+    {
+        var tokens = Tokens(context);
+        var found = await FindAsync(context, tokens, context.Request.Query[TokenField].ToString()).ConfigureAwait(false);
+        if (found is not { } request || !request.Open)
+        {
+            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        await SignInHtml.ApprovalFormAsync(context, SignInPage.Antiforgery(context).GetAndStoreTokens(context), request.ClientName, request.BindingMessage, context.Request.Query[TokenField].ToString()).ConfigureAwait(false);
+    }
+
+    /// <summary>Records the decision of the button that was pressed, when the request is still open.</summary>
+    private static async Task DecideAsync(HttpContext context)
+    {
+        var form = await SignInPage.ReadFormAsync(context).ConfigureAwait(false);
+        if (form is null)
+        {
+            await SignInHtml.BadRequestAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        var decision = form[DecisionField].ToString();
+        if (decision is not (ApproveValue or DenyValue))
+        {
+            await SignInHtml.BadRequestAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        var tokens = Tokens(context);
+        var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+        if (found is not { } request || !request.Open)
+        {
+            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        var approved = string.Equals(decision, ApproveValue, StringComparison.Ordinal);
+        var descriptor = new OpenIddictTokenDescriptor();
+        await tokens.PopulateAsync(descriptor, request.Token, context.RequestAborted).ConfigureAwait(false);
+        descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
+        try
+        {
+            await tokens.UpdateAsync(request.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (OpenIddictExceptions.ConcurrencyException)
+        {
+            // Someone decided in the meantime: the request is decided once.
+            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+            return;
+        }
+
+        var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
+        Decided(logger, request.Id, approved ? ApprovedStatus : DeniedStatus);
+        await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+    }
+
+    private static async Task<Found?> FindAsync(HttpContext context, IOpenIddictTokenManager tokens, string? value)
+    {
+        var dot = value?.IndexOf('.', StringComparison.Ordinal) ?? -1;
+        if (value is null || dot <= 0 || dot == value.Length - 1)
+        {
+            return null;
+        }
+
+        var id = value[..dot];
+        var token = await tokens.FindByIdAsync(id, context.RequestAborted).ConfigureAwait(false);
+        if (token is null || !await tokens.HasTypeAsync(token, CibaEndpoint.TokenType, context.RequestAborted).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var properties = await tokens.GetPropertiesAsync(token, context.RequestAborted).ConfigureAwait(false);
+        if (!TryGet(properties, LinkHashProperty, out var stored)
+            || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(stored), Encoding.UTF8.GetBytes(Hash(value[(dot + 1)..]))))
+        {
+            return null;
+        }
+
+        var status = await tokens.GetStatusAsync(token, context.RequestAborted).ConfigureAwait(false);
+        var expiration = await tokens.GetExpirationDateAsync(token, context.RequestAborted).ConfigureAwait(false);
+        var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        var open = string.Equals(status, CibaEndpoint.PendingStatus, StringComparison.Ordinal) && expiration is { } expires && expires > now;
+        TryGet(properties, ClientNameProperty, out var clientName);
+        TryGet(properties, CibaEndpoint.BindingMessageProperty, out var bindingMessage);
+        return new Found(token, id, open, clientName ?? string.Empty, bindingMessage ?? string.Empty);
+    }
+
+    private static bool TryGet(ImmutableDictionary<string, JsonElement> properties, string name, out string value)
+    {
+        if (properties.TryGetValue(name, out var element) && element.ValueKind == JsonValueKind.String && element.GetString() is { } text)
+        {
+            value = text;
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private static IOpenIddictTokenManager Tokens(HttpContext context) => context.RequestServices.GetRequiredService<IOpenIddictTokenManager>();
+
+    // Neither the link nor its value is logged: only the request's id.
+    [LoggerMessage(Level = LogLevel.Information, Message = "Approval request {RequestId} was decided: {Decision}.")]
+    private static partial void Decided(ILogger logger, string requestId, string decision);
+
+    private readonly record struct Found(object Token, string Id, bool Open, string ClientName, string BindingMessage);
+}

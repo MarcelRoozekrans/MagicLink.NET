@@ -84,6 +84,7 @@ internal static class Hosting
     {
         #region Hosting_MailSender
         builder.Services.AddSingleton<ISignInMessageSender, MyMailServiceSender>();
+        builder.Services.AddSingleton<IApprovalMessageSender, MyMailServiceSender>();
         #endregion
     }
 
@@ -115,8 +116,9 @@ internal static class Hosting
     }
 
     /// <summary>Stands for the app's own sender in the mail sender example.</summary>
-    private sealed class MyMailServiceSender : ISignInMessageSender
+    private sealed class MyMailServiceSender : ISignInMessageSender, IApprovalMessageSender
     {
         public ValueTask SendAsync(SignInMessage message, CancellationToken cancellationToken) => ValueTask.CompletedTask;
+        public ValueTask SendAsync(ApprovalMessage message, CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 }

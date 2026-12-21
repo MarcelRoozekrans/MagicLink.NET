@@ -37,6 +37,7 @@ internal static partial class MagicLinkEndpoints
         endpoints.MapPost("/" + CibaEndpoint.Path, new RequestDelegate(CibaEndpoint.HandleAsync));
         endpoints.MapSignInPage();
         endpoints.MapDevicePage();
+        endpoints.MapApprovalPage();
         return endpoints;
     }
 

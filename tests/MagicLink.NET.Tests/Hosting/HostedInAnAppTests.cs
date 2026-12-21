@@ -120,6 +120,7 @@ public sealed class HostedInAnAppTests(HostedInAnAppTests.ExistingApp app) : ICl
             builder.Services.AddMagicLinkSignInSource<StaffSource>();
             builder.Services.Configure<MagicLinkOptions>(static options => options.MinimumAnswerTime = TimeSpan.Zero);
             builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
+            builder.Services.AddSingleton<IApprovalMessageSender>(Mailbox);
 
             _app = builder.Build();
             _app.MapGet("/hello", static () => "hello").AllowAnonymous();

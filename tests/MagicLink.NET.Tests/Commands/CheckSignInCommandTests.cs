@@ -173,6 +173,7 @@ public sealed class CheckSignInCommandTests(PostgreSqlUserDatabase database) : I
         var builder = WebApplication.CreateSlimBuilder(HostArgs);
         source(builder.Services);
         builder.Services.AddSingleton<ISignInMessageSender>(_sender);
+        builder.Services.AddSingleton<IApprovalMessageSender>(new ApprovalSink());
         builder.Services.AddOpenIddict()
             .AddCore(options => options.UsePostgreSql(store => store.ConnectionString = "Host=localhost;Database=unused"))
             .AddMagicLinkServer(server => server.AddEphemeralEncryptionKey().AddEphemeralSigningKey().SetIssuer(new Uri("https://magiclink.test/")));
@@ -183,6 +184,11 @@ public sealed class CheckSignInCommandTests(PostgreSqlUserDatabase database) : I
     {
         Assert.Equal(0, app.Services.GetRequiredService<SignInMailQueue>().Queued);
         Assert.Equal(0, _sender.Sent);
+    }
+
+    private sealed class ApprovalSink : IApprovalMessageSender
+    {
+        public ValueTask SendAsync(ApprovalMessage message, CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 
     private sealed class CountingSender : ISignInMessageSender
