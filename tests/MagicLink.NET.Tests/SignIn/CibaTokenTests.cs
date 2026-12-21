@@ -177,13 +177,47 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
     public async Task The_tokens_carry_the_time_of_the_approval_as_auth_time()
     {
         await EnsureClientsAsync();
-        var approvedAt = hosts.Clock.GetUtcNow();
         var authReqId = await StartAndDecideAsync("approve");
+        var approvedAt = ApprovalPage.DecidedAt(await DescriptorAsync(authReqId));
+        Assert.NotNull(approvedAt);
         hosts.Clock.Advance(TimeSpan.FromSeconds(120));
 
         using var tokens = await ReadJson(await PostAsync(authReqId));
         var id = Payload(tokens.RootElement.GetProperty("id_token").GetString()!);
-        Assert.Equal(approvedAt.ToUnixTimeSeconds(), id.RootElement.GetProperty("auth_time").GetInt64());
+        Assert.Equal(approvedAt.Value.ToUnixTimeSeconds(), id.RootElement.GetProperty("auth_time").GetInt64());
+    }
+
+    [Fact]
+    public async Task An_approved_request_without_an_approval_time_gets_invalid_grant_and_stays_unredeemed()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAndDecideAsync("approve");
+
+        // As a request approved before the approval time was stored.
+        Assert.NotNull(ApprovalPage.DecidedAt(await DescriptorAsync(authReqId)));
+        await hosts.ChangeTokenAsync(await IdAsync(authReqId), static descriptor => descriptor.Properties.Remove(ApprovalPage.DecidedAtProperty));
+
+        using var response = await PostAsync(authReqId);
+        Assert.Equal("invalid_grant", await ErrorOf(response));
+        Assert.Equal(ApprovalPage.ApprovedStatus, (await DescriptorAsync(authReqId)).Status);
+    }
+
+    private async Task<string> IdAsync(string authReqId)
+    {
+        await using var scope = hosts.MagicLinkServices.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var token = await tokens.FindByReferenceIdAsync(CibaEndpoint.Hash(authReqId), Cancel) ?? throw new InvalidOperationException("The request is gone.");
+        return (await tokens.GetIdAsync(token, Cancel))!;
+    }
+
+    private async Task<OpenIddictTokenDescriptor> DescriptorAsync(string authReqId)
+    {
+        await using var scope = hosts.MagicLinkServices.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var token = await tokens.FindByReferenceIdAsync(CibaEndpoint.Hash(authReqId), Cancel) ?? throw new InvalidOperationException("The request is gone.");
+        var descriptor = new OpenIddictTokenDescriptor();
+        await tokens.PopulateAsync(descriptor, token, Cancel);
+        return descriptor;
     }
 
     private void Approve(OpenIddictTokenDescriptor descriptor)

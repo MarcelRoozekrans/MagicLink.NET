@@ -120,6 +120,14 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
+        // The person authenticated when they approved, not when the client collected the tokens. A request approved
+        // before the decision time was stored has none, and is refused before it is redeemed: the client asks again.
+        if (ApprovalPage.DecidedAt(descriptor) is not { } approvedAt)
+        {
+            await RefuseAsync(context, Errors.InvalidGrant, "The request holds no approval time; make a new request.").ConfigureAwait(false);
+            return;
+        }
+
         // Tokens are issued once: the status changes before they are made, and a concurrent redeem loses.
         descriptor.Status = RedeemedStatus;
         try
@@ -132,8 +140,7 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
-        // The person authenticated when they approved, not when the client collected the tokens.
-        var identity = MagicLinkIdentity.Create(email, ApprovalPage.DecidedAt(descriptor), scopes, access.Groups);
+        var identity = MagicLinkIdentity.Create(email, approvedAt, scopes, access.Groups);
         SetGrantAudiences(context, identity);
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
     }

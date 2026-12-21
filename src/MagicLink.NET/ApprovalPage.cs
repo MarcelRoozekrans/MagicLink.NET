@@ -49,14 +49,13 @@ internal static partial class ApprovalPage
     /// <summary>The property that holds when the person decided, the <c>auth_time</c> of the tokens.</summary>
     public const string DecidedAtProperty = "decided_at";
 
-    /// <summary>When the person decided the request of <paramref name="descriptor"/>.</summary>
-    /// <exception cref="InvalidOperationException">The request holds no decision time.</exception>
-    public static DateTimeOffset DecidedAt(OpenIddictTokenDescriptor descriptor) =>
+    /// <summary>When the person decided the request of <paramref name="descriptor"/>; null when it holds no decision time.</summary>
+    public static DateTimeOffset? DecidedAt(OpenIddictTokenDescriptor descriptor) =>
         descriptor.Properties.TryGetValue(DecidedAtProperty, out var value)
             && value.ValueKind == JsonValueKind.String
             && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var decidedAt)
             ? decidedAt
-            : throw new InvalidOperationException("A decided CIBA request holds no decision time.");
+            : null;
 
     /// <summary>Maps the page under <see cref="Path"/>.</summary>
     public static IEndpointRouteBuilder MapApprovalPage(this IEndpointRouteBuilder endpoints)
