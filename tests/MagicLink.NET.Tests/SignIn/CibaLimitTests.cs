@@ -19,7 +19,11 @@ public sealed class CibaLimitTests(DefaultLimitSignInHosts hosts) : IClassFixtur
             Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         }
 
-        await hosts.Mailbox.WaitForApprovalAsync(4);
+        for (var i = 0; CountOfAddressApprovals() < 5; i++)
+        {
+            await hosts.Mailbox.WaitForApprovalAsync(i);
+        }
+
         var queued = Queued;
         var stored = await StoredCountAsync();
         using var refused = await PostAsync("address-over", SignInHosts.CibaClientId, SignInHosts.Person);
@@ -28,7 +32,7 @@ public sealed class CibaLimitTests(DefaultLimitSignInHosts hosts) : IClassFixtur
         Assert.Equal(queued, Queued);
         Assert.Contains(hosts.Logs.Entries, static entry => entry.Message.Contains(SignInHosts.CibaClientId, StringComparison.Ordinal) && entry.Message.Contains("emails", StringComparison.Ordinal));
         Assert.Equal(stored, await StoredCountAsync());
-        Assert.Equal(5, hosts.Mailbox.Approvals.Count(static m => m.BindingMessage.StartsWith("address-", StringComparison.Ordinal)));
+        Assert.Equal(5, CountOfAddressApprovals());
 
         // Over the window the address may get emails again.
         hosts.Clock.Advance(TimeSpan.FromMinutes(15));
@@ -59,17 +63,13 @@ public sealed class CibaLimitTests(DefaultLimitSignInHosts hosts) : IClassFixtur
         }
 
         var queued = Queued;
-        using var refused = await PostAsync("busy-over", "busy-ciba", "nobody-over@example.com");
+        var stored = await StoredCountAsync();
+        using var refused = await PostAsync("busy-over", "busy-ciba", SignInHosts.OneGroupPerson);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal("access_denied", await Oidc.ErrorOf(refused));
         Assert.Equal(queued, Queued);
         Assert.Contains(hosts.Logs.Entries, static entry => entry.Message.Contains("busy-ciba", StringComparison.Ordinal));
-        await using var check = hosts.MagicLinkServices.CreateAsyncScope();
-        var tokens = check.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
-        await foreach (var token in tokens.FindBySubjectAsync(SignInHosts.OneGroupPerson, Cancel))
-        {
-            Assert.Fail("A request was stored for a refused client.");
-        }
+        Assert.Equal(stored, await StoredCountAsync());
 
         // Another client id is not held back.
         using var other = await PostAsync("other-client", SignInHosts.CibaClientId, SignInHosts.OneGroupPerson);
@@ -82,6 +82,9 @@ public sealed class CibaLimitTests(DefaultLimitSignInHosts hosts) : IClassFixtur
         var tokens = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
         return (int)await tokens.CountAsync(Cancel);
     }
+
+    private int CountOfAddressApprovals() =>
+        hosts.Mailbox.Approvals.Count(static m => m.BindingMessage.StartsWith("address-", StringComparison.Ordinal));
 
     private int Queued => hosts.MagicLinkServices.GetRequiredService<ApprovalMailQueue>().Queued;
 
