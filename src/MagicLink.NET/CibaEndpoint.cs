@@ -144,7 +144,8 @@ internal static partial class CibaEndpoint
 
     /// <summary>
     /// The request's form, or null when it breaks a limit of <c>FormOptions</c>, such as too many keys or a value that is
-    /// too long. This endpoint is outside OpenIddict's pipeline, so it turns that into an OAuth error itself.
+    /// too long, or the server's request body size limit. This endpoint is outside OpenIddict's pipeline, so it turns that
+    /// into an OAuth error itself.
     /// </summary>
     private static async Task<IFormCollection?> ReadFormAsync(HttpContext context)
     {
@@ -152,7 +153,7 @@ internal static partial class CibaEndpoint
         {
             return await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false);
         }
-        catch (InvalidDataException)
+        catch (Exception exception) when (exception is InvalidDataException or BadHttpRequestException)
         {
             return null;
         }
