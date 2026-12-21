@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.8](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.7...v0.2.8) (2026-12-21)
+
+
+### Features
+
+* Accept CIBA requests at a backchannel authentication endpoint ([#180](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/180)) ([e085f06](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/e085f061e38ff3c4809ccd875f30af3e7fa2c756))
+
 ## [0.2.7](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.6...v0.2.7) (2026-12-19)
 
 
