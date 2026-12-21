@@ -46,7 +46,8 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
             failures.Add("MagicLinkSmtpOptions.From must be the email address the email is sent from.");
         }
 
-        if (string.IsNullOrWhiteSpace(options.Subject))
+        // Subject is the sign-in email's subject only; the approval email has its own fixed subject.
+        if (signInSmtp && string.IsNullOrWhiteSpace(options.Subject))
         {
             failures.Add("MagicLinkSmtpOptions.Subject must not be empty.");
         }

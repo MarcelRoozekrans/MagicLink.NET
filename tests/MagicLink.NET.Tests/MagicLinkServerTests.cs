@@ -202,6 +202,15 @@ public sealed class MagicLinkServerTests
     }
 
     [Fact]
+    public async Task An_empty_subject_is_accepted_when_only_the_approval_sender_is_smtp()
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: static o => { o.Host = "smtp.example.com"; o.From = "signin@example.com"; o.Subject = " "; }, sender: new OwnSender(), keepApprovalSmtp: true);
+
+        // Reading the options runs the start check; Subject belongs to the sign-in email, which is not sent over SMTP here.
+        Assert.NotNull(app.Services.GetRequiredService<IOptions<MagicLinkSmtpOptions>>().Value);
+    }
+
+    [Fact]
     public async Task MagicLink_starts_without_smtp_settings_when_both_senders_are_replaced()
     {
         await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: null, sender: new OwnSender(), approvalSender: new OwnApprovalSender());

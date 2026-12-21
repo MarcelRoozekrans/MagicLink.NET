@@ -140,12 +140,54 @@ public sealed class CibaApprovalTests(SignInHosts hosts) : IClassFixture<SignInH
     [Fact]
     public async Task Neither_the_link_nor_its_value_is_logged()
     {
-        var (link, _) = await StartAsync();
+        var (link, message) = await StartAsync();
         var value = Uri.UnescapeDataString(link.Query["?token=".Length..]);
         var secret = value[(value.IndexOf('.', StringComparison.Ordinal) + 1)..];
-        using var page = await hosts.NewBrowser().NavigateAsync(link);
+
+        // Every path that handles the value: sending the email, opening the page, a post refused by antiforgery, and the decision.
+        await WaitForLogAsync("The approval email for request " + message.RequestId + " was sent.");
+        var browser = hosts.NewBrowser();
+        using var page = await browser.NavigateAsync(link);
+        var form = await HtmlForm.ReadAsync(page);
+        using (var forged = new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/approve"))
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { ["token"] = value, ["decision"] = "approve" }),
+        })
+        {
+            using var refused = await hosts.NewBrowser().SendAsync(forged);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        using var decided = await form.SubmitAsync(browser, ("decision", "approve"));
+        Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
+        await WaitForLogAsync("Approval request " + message.RequestId + " was decided: approved.");
+
         // MagicLink.NET's own entries; the framework's request log of the web server is the host's to configure.
         Assert.DoesNotContain(hosts.Logs.Entries, entry => entry.Category.StartsWith("MagicLink", StringComparison.Ordinal) && entry.Message.Contains(secret, StringComparison.Ordinal));
+    }
+
+    private async Task WaitForLogAsync(string text)
+    {
+        // The worker logs after the mailbox has the email, so the entry can trail the test by a moment.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        while (!Logged(text))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        }
+    }
+
+    private bool Logged(string text)
+    {
+        foreach (var entry in hosts.Logs.Entries)
+        {
+            if (entry.Category.StartsWith("MagicLink", StringComparison.Ordinal) && string.Equals(entry.Message, text, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<(Uri Link, ApprovalMessage Message)> StartAsync()
