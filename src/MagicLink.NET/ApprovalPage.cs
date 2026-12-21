@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -44,6 +45,18 @@ internal static partial class ApprovalPage
 
     /// <summary>The property that holds the name the client is shown under.</summary>
     public const string ClientNameProperty = "client_name";
+
+    /// <summary>The property that holds when the person decided, the <c>auth_time</c> of the tokens.</summary>
+    public const string DecidedAtProperty = "decided_at";
+
+    /// <summary>When the person decided the request of <paramref name="descriptor"/>.</summary>
+    /// <exception cref="InvalidOperationException">The request holds no decision time.</exception>
+    public static DateTimeOffset DecidedAt(OpenIddictTokenDescriptor descriptor) =>
+        descriptor.Properties.TryGetValue(DecidedAtProperty, out var value)
+            && value.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var decidedAt)
+            ? decidedAt
+            : throw new InvalidOperationException("A decided CIBA request holds no decision time.");
 
     /// <summary>Maps the page under <see cref="Path"/>.</summary>
     public static IEndpointRouteBuilder MapApprovalPage(this IEndpointRouteBuilder endpoints)
@@ -108,9 +121,7 @@ internal static partial class ApprovalPage
                 return;
             }
 
-            var descriptor = new OpenIddictTokenDescriptor();
-            await tokens.PopulateAsync(descriptor, candidate.Token, context.RequestAborted).ConfigureAwait(false);
-            descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
+            var descriptor = await DecisionAsync(context, tokens, candidate.Token, approved).ConfigureAwait(false);
             try
             {
                 await tokens.UpdateAsync(candidate.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
@@ -139,6 +150,17 @@ internal static partial class ApprovalPage
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
         Decided(logger, request.Id, approved ? ApprovedStatus : DeniedStatus);
         await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+    }
+
+    /// <summary>The entry of <paramref name="token"/> as the decision leaves it: its status, and when it was decided.</summary>
+    private static async Task<OpenIddictTokenDescriptor> DecisionAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, bool approved)
+    {
+        var descriptor = new OpenIddictTokenDescriptor();
+        await tokens.PopulateAsync(descriptor, token, context.RequestAborted).ConfigureAwait(false);
+        descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
+        var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        descriptor.Properties[DecidedAtProperty] = CibaEndpoint.JsonString(now.ToString("O", CultureInfo.InvariantCulture));
+        return descriptor;
     }
 
     private static async Task BusyAsync(HttpContext context)

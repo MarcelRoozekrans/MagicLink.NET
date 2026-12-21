@@ -197,7 +197,7 @@ public class SignInHosts : IAsyncLifetime
         return new Undo(() => map.Remove(scope));
     }
 
-    private Func<string, Task>? _race;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Func<string, Task>> _races = new();
 
     /// <summary>How many armed races made their update meet a concurrency conflict.</summary>
 #pragma warning disable CA1051, SA1401 // a counter the racing manager increments with Interlocked
@@ -208,10 +208,18 @@ public class SignInHosts : IAsyncLifetime
     /// Arms a race: the next update of a token entry first runs <paramref name="race"/> with the entry's id, which
     /// changes the same entry elsewhere, so that update meets a real concurrency conflict.
     /// </summary>
-    internal void RaceNextTokenUpdate(Func<string, Task> race) => _race = race;
+    internal void RaceNextTokenUpdate(Func<string, Task> race) => _races.Enqueue(race);
 
-    /// <summary>The armed race, once; null when none is armed.</summary>
-    internal Func<string, Task>? TakeRace() => Interlocked.Exchange(ref _race, null);
+    /// <summary>The next armed race, once; null when none is armed.</summary>
+    internal Func<string, Task>? TakeRace() => _races.TryDequeue(out var race) ? race : null;
+
+    /// <summary>How many token entries were written through MagicLink.NET's token manager.</summary>
+#pragma warning disable CA1051, SA1401 // counters the racing manager increments with Interlocked
+    internal int TokenUpdates;
+#pragma warning restore CA1051, SA1401
+
+    /// <summary>Runs once during the next look-up in the source of who may sign in, when set.</summary>
+    internal Action? DuringNextLookUp { get; set; }
 
     /// <summary>Changes a token entry the way another request would: in a scope of its own.</summary>
     internal async Task ChangeTokenAsync(string id, Action<OpenIddictTokenDescriptor> change)
@@ -298,6 +306,9 @@ public class SignInHosts : IAsyncLifetime
         public ValueTask<SignInAccess> LookUpAsync(string email, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref hosts._lookUps);
+            var during = hosts.DuringNextLookUp;
+            hosts.DuringNextLookUp = null;
+            during?.Invoke();
             return inner.LookUpAsync(email, cancellationToken);
         }
     }

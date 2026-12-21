@@ -14,6 +14,9 @@ namespace MagicLink.Tests.SignIn;
 internal class RacingTokenManager : DispatchProxy
 #pragma warning restore CA1852
 {
+    // The race's own write goes through a manager like this one too; it must not start the next race.
+    private static readonly AsyncLocal<bool> InRace = new();
+
     private IOpenIddictTokenManager _inner = null!;
     private SignInHosts _hosts = null!;
 
@@ -39,10 +42,13 @@ internal class RacingTokenManager : DispatchProxy
     {
         ArgumentNullException.ThrowIfNull(targetMethod);
         if (string.Equals(targetMethod.Name, nameof(IOpenIddictTokenManager.UpdateAsync), StringComparison.Ordinal)
-            && args is [{ } token, OpenIddictTokenDescriptor descriptor, CancellationToken cancellationToken]
-            && _hosts.TakeRace() is { } race)
+            && args is [{ } token, OpenIddictTokenDescriptor descriptor, CancellationToken cancellationToken])
         {
-            return new ValueTask(RaceAsync(race, token, descriptor, cancellationToken));
+            Interlocked.Increment(ref _hosts.TokenUpdates);
+            if (!InRace.Value && _hosts.TakeRace() is { } race)
+            {
+                return new ValueTask(RaceAsync(race, token, descriptor, cancellationToken));
+            }
         }
 
         try
@@ -58,7 +64,17 @@ internal class RacingTokenManager : DispatchProxy
 
     private async Task RaceAsync(Func<string, Task> race, object token, OpenIddictTokenDescriptor descriptor, CancellationToken cancellationToken)
     {
-        await race(await _inner.GetIdAsync(token, cancellationToken) ?? throw new InvalidOperationException("A token entry has no id."));
+        var id = await _inner.GetIdAsync(token, cancellationToken) ?? throw new InvalidOperationException("A token entry has no id.");
+        InRace.Value = true;
+        try
+        {
+            await race(id);
+        }
+        finally
+        {
+            InRace.Value = false;
+        }
+
         try
         {
             await _inner.UpdateAsync(token, descriptor, cancellationToken);

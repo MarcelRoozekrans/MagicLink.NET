@@ -120,13 +120,76 @@ public sealed class CibaTokenTests(SignInHosts hosts) : IClassFixture<SignInHost
         var conflicts = hosts.RaceConflicts;
 
         // The person approves between the poll's read and its write.
-        hosts.RaceNextTokenUpdate(id => hosts.ChangeTokenAsync(id, static descriptor => descriptor.Status = ApprovalPage.ApprovedStatus));
+        hosts.RaceNextTokenUpdate(id => hosts.ChangeTokenAsync(id, Approve));
         using var poll = await PostAsync(authReqId);
 
         Assert.Equal(conflicts + 1, hosts.RaceConflicts); // the poll's write met the decision
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
         using var tokens = await ReadJson(poll);
         Assert.True(tokens.RootElement.TryGetProperty("access_token", out _));
+    }
+
+    [Fact]
+    public async Task A_poll_whose_last_attempt_meets_the_decision_answers_from_the_decided_entry()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAsync();
+
+        // Other polls win the first writes; the person's approval wins the last one.
+        for (var i = 0; i < 3; i++)
+        {
+            hosts.RaceNextTokenUpdate(id => hosts.ChangeTokenAsync(id, static descriptor => descriptor.Properties["other_poll"] = System.Text.Json.JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N"))));
+        }
+
+        hosts.RaceNextTokenUpdate(id => hosts.ChangeTokenAsync(id, Approve));
+        using var poll = await PostAsync(authReqId);
+
+        Assert.Null(hosts.TakeRace());
+        Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_poll_sooner_than_the_interval_writes_nothing()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAsync();
+        using var first = await PostAsync(authReqId);
+        Assert.Equal("authorization_pending", await ErrorOf(first));
+
+        var updates = hosts.TokenUpdates;
+        using var quick = await PostAsync(authReqId);
+        Assert.Equal("slow_down", await ErrorOf(quick));
+        Assert.Equal(updates, hosts.TokenUpdates);
+    }
+
+    [Fact]
+    public async Task A_request_that_expires_while_its_tokens_are_made_gets_expired_token()
+    {
+        await EnsureClientsAsync();
+        var authReqId = await StartAndDecideAsync("approve");
+
+        hosts.DuringNextLookUp = () => hosts.Clock.Advance(TimeSpan.FromSeconds(601));
+        using var response = await PostAsync(authReqId);
+        Assert.Equal("expired_token", await ErrorOf(response));
+    }
+
+    [Fact]
+    public async Task The_tokens_carry_the_time_of_the_approval_as_auth_time()
+    {
+        await EnsureClientsAsync();
+        var approvedAt = hosts.Clock.GetUtcNow();
+        var authReqId = await StartAndDecideAsync("approve");
+        hosts.Clock.Advance(TimeSpan.FromSeconds(120));
+
+        using var tokens = await ReadJson(await PostAsync(authReqId));
+        var id = Payload(tokens.RootElement.GetProperty("id_token").GetString()!);
+        Assert.Equal(approvedAt.ToUnixTimeSeconds(), id.RootElement.GetProperty("auth_time").GetInt64());
+    }
+
+    private void Approve(OpenIddictTokenDescriptor descriptor)
+    {
+        descriptor.Status = ApprovalPage.ApprovedStatus;
+        descriptor.Properties[ApprovalPage.DecidedAtProperty] = System.Text.Json.JsonSerializer.SerializeToElement(hosts.Clock.GetUtcNow().ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

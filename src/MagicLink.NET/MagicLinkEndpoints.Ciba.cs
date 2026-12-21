@@ -79,11 +79,11 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
-        await IssueAsync(context, tokens, token, descriptor, now, application).ConfigureAwait(false);
+        await IssueAsync(context, tokens, token, descriptor, expires, application).ConfigureAwait(false);
     }
 
     /// <summary>Issues the tokens of an approved request, once, unless the person may no longer sign in.</summary>
-    private static async Task IssueAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset now, object application)
+    private static async Task IssueAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, OpenIddictTokenDescriptor descriptor, DateTimeOffset expires, object application)
     {
         var services = context.RequestServices;
         var email = await tokens.GetSubjectAsync(token, context.RequestAborted).ConfigureAwait(false)
@@ -113,6 +113,13 @@ internal static partial class MagicLinkEndpoints
 
         scopes = [.. allowedScopes];
 
+        // The lookups above take time: a request that expired meanwhile gets no tokens.
+        if (services.GetRequiredService<TimeProvider>().GetUtcNow() >= expires)
+        {
+            await RefuseAsync(context, Errors.ExpiredToken, "The request expired.").ConfigureAwait(false);
+            return;
+        }
+
         // Tokens are issued once: the status changes before they are made, and a concurrent redeem loses.
         descriptor.Status = RedeemedStatus;
         try
@@ -125,7 +132,8 @@ internal static partial class MagicLinkEndpoints
             return;
         }
 
-        var identity = MagicLinkIdentity.Create(email, now, scopes, access.Groups);
+        // The person authenticated when they approved, not when the client collected the tokens.
+        var identity = MagicLinkIdentity.Create(email, ApprovalPage.DecidedAt(descriptor), scopes, access.Groups);
         SetGrantAudiences(context, identity);
         await context.SignInAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, new ClaimsPrincipal(identity)).ConfigureAwait(false);
     }
@@ -137,6 +145,13 @@ internal static partial class MagicLinkEndpoints
             && last.ValueKind == JsonValueKind.String
             && DateTimeOffset.TryParse(last.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var previous)
             && now - previous < TimeSpan.FromSeconds(CibaEndpoint.IntervalSeconds);
+        if (tooSoon)
+        {
+            // Only a poll that keeps to the interval writes, so a fast client cannot crowd out the person's decision.
+            await RefuseAsync(context, Errors.SlowDown, "Poll no sooner than the interval.").ConfigureAwait(false);
+            return true;
+        }
+
         descriptor.Properties[LastPollProperty] = CibaEndpoint.JsonString(now.ToString("O", CultureInfo.InvariantCulture));
         try
         {
@@ -144,18 +159,24 @@ internal static partial class MagicLinkEndpoints
         }
         catch (OpenIddictExceptions.ConcurrencyException)
         {
-            if (!final)
+            // The manager drops a token from its cache before it writes, so this reads the entry as it is now.
+            var id = await tokens.GetIdAsync(token, context.RequestAborted).ConfigureAwait(false);
+            var current = id is null ? null : await tokens.FindByIdAsync(id, context.RequestAborted).ConfigureAwait(false);
+            var decided = current is not null
+                && !string.Equals(await tokens.GetStatusAsync(current, context.RequestAborted).ConfigureAwait(false), CibaEndpoint.PendingStatus, StringComparison.Ordinal);
+            if (!final || decided)
             {
+                // The person decided, or another poll wrote: answer from the entry as it is now. A decided entry is
+                // never pending again, so this ends.
                 return false;
             }
 
-            // Another poll wrote at the same time, so this one came too soon.
-            tooSoon = true;
+            // Out of attempts and still pending: another poll wrote at the same time, so this one came too soon.
+            await RefuseAsync(context, Errors.SlowDown, "Poll no sooner than the interval.").ConfigureAwait(false);
+            return true;
         }
 
-        await (tooSoon
-            ? RefuseAsync(context, Errors.SlowDown, "Poll no sooner than the interval.")
-            : RefuseAsync(context, Errors.AuthorizationPending, "The person has not decided yet.")).ConfigureAwait(false);
+        await RefuseAsync(context, Errors.AuthorizationPending, "The person has not decided yet.").ConfigureAwait(false);
         return true;
     }
 
