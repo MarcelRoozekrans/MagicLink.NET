@@ -120,6 +120,7 @@ public sealed class AnswerTimeHosts : IAsyncLifetime
             .AddMagicLinkServer(server => server.SetIssuer(SignInHosts.MagicLink).AddEphemeralEncryptionKey().AddEphemeralSigningKey());
         builder.Services.AddSingleton<ISignInSource>(new HeldSource(this));
         builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
+        builder.Services.AddSingleton<IApprovalMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(new WatchedClock(this));
         builder.Services.Configure<MagicLinkOptions>(static options =>
         {

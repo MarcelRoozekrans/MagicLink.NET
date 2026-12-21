@@ -180,6 +180,12 @@ internal static class MagicLinkServer
         services.AddHostedService<SignInMailWorker>();
         services.TryAddSingleton<ISignInMessageSender, SmtpSignInMessageSender>();
 
+        // The approval email of a CIBA request goes the same way, with its own queue, worker and sender.
+        services.TryAddSingleton<ApprovalMailQueue>();
+        services.AddApprovalMailDeliveryResiliencePolicies();
+        services.AddHostedService<ApprovalMailWorker>();
+        services.TryAddSingleton<IApprovalMessageSender, SmtpApprovalMessageSender>();
+
         // Checked at start with the other settings, but only while SMTP is the sender in use.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MagicLinkSmtpOptions>, SmtpSettingsCheck>());
         services.AddOptions<MagicLinkSmtpOptions>().ValidateOnStart();

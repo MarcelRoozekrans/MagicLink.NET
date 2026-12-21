@@ -309,16 +309,20 @@ Register one of these. There is one source: the one registered last replaces any
 
 ### The mail sender
 
-The default sender uses SMTP with the settings in `MagicLinkSmtpOptions`. Register your own `ISignInMessageSender` to
+The default senders use SMTP with the settings in `MagicLinkSmtpOptions`. Register your own `ISignInMessageSender` (and
+`IApprovalMessageSender` for the approval email of a CIBA request) to
 replace it, before or after `AddMagicLink`:
 
 <!-- snippet: Hosting_MailSender -->
 ```cs
 builder.Services.AddSingleton<ISignInMessageSender, MyMailServiceSender>();
+builder.Services.AddSingleton<IApprovalMessageSender, MyMailServiceSender>();
 ```
 <!-- endSnippet -->
 
-The SMTP settings are then not needed and not checked. [The sign-in email](sign-in-email.md) covers both.
+The SMTP settings are not needed and not checked once both senders are replaced. A host that replaces only the sign-in
+sender keeps the SMTP approval sender, so it still needs valid SMTP settings, or it stops at start with a message naming
+the approval sender. [The sign-in email](sign-in-email.md) covers both.
 
 ### The limits
 

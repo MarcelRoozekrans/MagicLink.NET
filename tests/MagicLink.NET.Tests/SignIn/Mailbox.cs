@@ -5,12 +5,13 @@ namespace MagicLink.Tests.SignIn;
 /// background, so a test waits for an email with <see cref="WaitForAsync"/>; <see cref="Hold"/> keeps emails from
 /// arriving until <see cref="Release"/>.
 /// </summary>
-internal sealed class Mailbox : ISignInMessageSender
+internal sealed class Mailbox : ISignInMessageSender, IApprovalMessageSender
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     private readonly Lock _lock = new();
     private readonly List<SignInMessage> _messages = [];
+    private readonly List<ApprovalMessage> _approvals = [];
     private TaskCompletionSource _arrived = NewSignal();
     private TaskCompletionSource? _held;
 
@@ -91,6 +92,53 @@ internal sealed class Mailbox : ISignInMessageSender
         }
 
         arrived.TrySetResult();
+    }
+
+    /// <summary>The approval emails that arrived so far.</summary>
+    public IReadOnlyList<ApprovalMessage> Approvals
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _approvals];
+            }
+        }
+    }
+
+    /// <summary>Waits for the approval email number <paramref name="index"/>, counting from 0, and returns it.</summary>
+    public async Task<ApprovalMessage> WaitForApprovalAsync(int index)
+    {
+        using var timeout = new CancellationTokenSource(Patience);
+        while (true)
+        {
+            Task arrived;
+            lock (_lock)
+            {
+                if (_approvals.Count > index)
+                {
+                    return _approvals[index];
+                }
+
+                arrived = _arrived.Task;
+            }
+
+            await arrived.WaitAsync(timeout.Token);
+        }
+    }
+
+    public async ValueTask SendAsync(ApprovalMessage message, CancellationToken cancellationToken)
+    {
+        TaskCompletionSource arrived;
+        lock (_lock)
+        {
+            _approvals.Add(message);
+            arrived = _arrived;
+            _arrived = NewSignal();
+        }
+
+        arrived.TrySetResult();
+        await Task.CompletedTask;
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);

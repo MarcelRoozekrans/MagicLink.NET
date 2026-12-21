@@ -90,8 +90,8 @@ the same answer as always, but no email goes out, and MagicLink.NET logs it.
 | --- | --- | --- | --- |
 | `MaxEmailsPerAddress` | `MagicLink__MaxEmailsPerAddress` | `5` | Sign-in emails one address gets within the window. |
 | `EmailLimitWindow` | `MagicLink__EmailLimitWindow` | `00:15:00` | The sliding window for the per-address limit. |
-| `MaxSignInsPerClient` | `MagicLink__MaxSignInsPerClient` | `20` | Sign-ins one client IP address starts within the window, for any addresses, known or not. |
-| `ClientLimitWindow` | `MagicLink__ClientLimitWindow` | `00:15:00` | The sliding window for the per-client limit. |
+| `MaxSignInsPerClient` | `MagicLink__MaxSignInsPerClient` | `20` | On the sign-in page, the sign-ins one client IP address starts within the window, for any addresses, known or not; at the CIBA backchannel endpoint, the requests one client id makes within it. |
+| `ClientLimitWindow` | `MagicLink__ClientLimitWindow` | `00:15:00` | The sliding window for the per-client limit: per client IP address on the sign-in page, per client id at the backchannel endpoint. |
 
 In an app, set them in `MagicLinkOptions`:
 

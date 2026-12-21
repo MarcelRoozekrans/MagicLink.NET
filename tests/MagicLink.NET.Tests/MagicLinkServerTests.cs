@@ -179,6 +179,47 @@ public sealed class MagicLinkServerTests
     }
 
     [Fact]
+    public async Task MagicLink_does_not_start_with_smtp_as_approval_sender_and_no_smtp_settings_also_when_the_sign_in_sender_is_replaced()
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: null, sender: new OwnSender(), keepApprovalSmtp: true);
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("IApprovalMessageSender", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISignInMessageSender", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_invalid_smtp_setting_names_the_approval_sender_also_when_the_sign_in_sender_is_replaced()
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: static o => { o.Host = "smtp.example.com"; o.From = "not an address"; }, sender: new OwnSender(), keepApprovalSmtp: true);
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("MagicLinkSmtpOptions.From", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("IApprovalMessageSender", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ISignInMessageSender", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_empty_subject_is_accepted_when_only_the_approval_sender_is_smtp()
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: static o => { o.Host = "smtp.example.com"; o.From = "signin@example.com"; o.Subject = " "; }, sender: new OwnSender(), keepApprovalSmtp: true);
+
+        // Reading the options runs the start check; Subject belongs to the sign-in email, which is not sent over SMTP here.
+        Assert.NotNull(app.Services.GetRequiredService<IOptions<MagicLinkSmtpOptions>>().Value);
+    }
+
+    [Fact]
+    public async Task MagicLink_starts_without_smtp_settings_when_both_senders_are_replaced()
+    {
+        await using var app = Build(new Uri("https://magiclink.test/"), configure: null, smtp: null, sender: new OwnSender(), approvalSender: new OwnApprovalSender());
+
+        // Reading the options runs the start check, which passes when neither sender is SMTP.
+        Assert.NotNull(app.Services.GetRequiredService<IOptions<MagicLinkSmtpOptions>>().Value);
+    }
+
+    [Fact]
     public async Task MagicLink_does_not_start_without_a_source_of_who_may_sign_in()
     {
         await using var app = Build(new Uri("https://magiclink.test/"), configure: null, source: static _ => { });
@@ -273,7 +314,7 @@ public sealed class MagicLinkServerTests
         Assert.NotNull(app.Services.GetRequiredService<IOptions<MagicLinkSignInDatabaseOptions>>().Value);
     }
 
-    private static WebApplication Build(Uri? issuer, Action<MagicLinkOptions>? configure, Action<MagicLinkSmtpOptions>? smtp = null, ISignInMessageSender? sender = null, Action<IServiceCollection>? source = null)
+    private static WebApplication Build(Uri? issuer, Action<MagicLinkOptions>? configure, Action<MagicLinkSmtpOptions>? smtp = null, ISignInMessageSender? sender = null, Action<IServiceCollection>? source = null, IApprovalMessageSender? approvalSender = null, bool keepApprovalSmtp = false)
     {
         var builder = WebApplication.CreateSlimBuilder(HostArgs);
         if (source is null)
@@ -289,6 +330,10 @@ public sealed class MagicLinkServerTests
         {
             // Registered before MagicLink.NET, which then keeps it; without SMTP settings the tests use their own sender.
             builder.Services.AddSingleton(sender ?? new OwnSender());
+            if (!keepApprovalSmtp)
+            {
+                builder.Services.AddSingleton(approvalSender ?? new OwnApprovalSender());
+            }
         }
 
         builder.Services.AddOpenIddict()
@@ -317,6 +362,11 @@ public sealed class MagicLinkServerTests
     private sealed class OwnSource : ISignInSource
     {
         public ValueTask<SignInAccess> LookUpAsync(string email, CancellationToken cancellationToken) => ValueTask.FromResult(SignInAccess.Refused);
+    }
+
+    private sealed class OwnApprovalSender : IApprovalMessageSender
+    {
+        public ValueTask SendAsync(ApprovalMessage message, CancellationToken cancellationToken) => ValueTask.CompletedTask;
     }
 
     private sealed class OwnSender : ISignInMessageSender

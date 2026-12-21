@@ -113,18 +113,79 @@ internal static partial class CibaEndpoint
             return;
         }
 
+        await AcceptAsync(context, application, applications, form, scopes, lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Applies the client's and the address's limits, stores the request and queues its approval email; answers with the
+    /// request's id, or refuses without storing or sending anything.
+    /// </summary>
+    private static async Task AcceptAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, IFormCollection form, string[] scopes, TimeSpan lifetime)
+    {
+        var services = context.RequestServices;
+        var options = services.GetRequiredService<Microsoft.Extensions.Options.IOptions<MagicLinkOptions>>().Value;
+        var clientId = await applications.GetClientIdAsync(application, context.RequestAborted).ConfigureAwait(false) ?? string.Empty;
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
+
+        // The client's limit comes first: a client over it is not looked up, so it cannot probe addresses without bound.
+        if (!services.GetRequiredService<SignInClientLimit>().TryReserve(SignInClientLimit.CibaKey(clientId), options.MaxSignInsPerClient, options.ClientLimitWindow, out _))
+        {
+            TooManyFromClient(logger, clientId, options.MaxSignInsPerClient, options.ClientLimitWindow);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.AccessDenied, "The client asked for too many approvals lately.").ConfigureAwait(false);
+            return;
+        }
+
         var email = MagicLinkSession.Normalize(form["login_hint"].ToString());
         var access = await services.GetRequiredService<ISignInSource>().LookUpAsync(email, context.RequestAborted).ConfigureAwait(false);
         if (!access.MaySignIn)
         {
-            var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
             Refused(logger);
             await WriteErrorAsync(context, StatusCodes.Status400BadRequest, UnknownUserId, "The person is not known.").ConfigureAwait(false);
             return;
         }
 
-        var authReqId = await StoreAsync(context, application, applications, email, form["binding_message"].ToString(), scopes, lifetime).ConfigureAwait(false);
+        var mailLimit = services.GetRequiredService<SignInMailLimit>();
+        if (!mailLimit.TryReserve(email, options.MaxEmailsPerAddress, options.EmailLimitWindow, out var reserved))
+        {
+            TooManyForAddress(logger, clientId, options.MaxEmailsPerAddress, options.EmailLimitWindow);
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, Errors.AccessDenied, "The person got too many emails lately.").ConfigureAwait(false);
+            return;
+        }
+
+        var queued = false;
+        string authReqId;
+        try
+        {
+            var clientName = await applications.GetDisplayNameAsync(application, context.RequestAborted).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(clientName))
+            {
+                clientName = clientId;
+            }
+
+            var bindingMessage = form["binding_message"].ToString();
+            var (id, tokenId, link, expiresAt) = await StoreAsync(context, application, applications, email, bindingMessage, clientName, scopes, lifetime).ConfigureAwait(false);
+            authReqId = id;
+
+            // Sent in the background (ADR-015): the answer does not wait for the mail server.
+            queued = services.GetRequiredService<ApprovalMailQueue>().Enqueue(
+                new ApprovalMessage(email, clientName, bindingMessage, LinkTo(services, link), expiresAt, tokenId));
+        }
+        finally
+        {
+            if (!queued)
+            {
+                mailLimit.Release(email, reserved);
+            }
+        }
+
         await WriteAcceptedAsync(context, authReqId, lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>The page the approval email links to, under the issuer, never on the request's Host header.</summary>
+    private static Uri LinkTo(IServiceProvider services, string linkValue)
+    {
+        var issuer = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue.Issuer!;
+        return new Uri(issuer.AbsoluteUri.TrimEnd('/') + ApprovalPage.Path + "?" + ApprovalPage.TokenField + "=" + Uri.EscapeDataString(linkValue));
     }
 
     /// <summary>What is wrong with the transport of the request, or null: it needs HTTPS and a form body.</summary>
@@ -200,7 +261,7 @@ internal static partial class CibaEndpoint
     }
 
     /// <summary>Stores the open request as a token entry under the hash of a new <c>auth_req_id</c>, and returns the id.</summary>
-    private static async Task<string> StoreAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string email, string bindingMessage, string[] scopes, TimeSpan lifetime)
+    private static async Task<(string AuthReqId, string TokenId, string Link, DateTimeOffset ExpiresAt)> StoreAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string email, string bindingMessage, string clientName, string[] scopes, TimeSpan lifetime)
     {
         var authReqId = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(RequestIdBytes));
         var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
@@ -216,8 +277,17 @@ internal static partial class CibaEndpoint
         };
         descriptor.Properties[BindingMessageProperty] = JsonString(bindingMessage);
         descriptor.Properties[ScopesProperty] = JsonString(string.Join(' ', scopes));
-        await context.RequestServices.GetRequiredService<IOpenIddictTokenManager>().CreateAsync(descriptor, context.RequestAborted).ConfigureAwait(false);
-        return authReqId;
+        descriptor.Properties[ApprovalPage.ClientNameProperty] = JsonString(clientName);
+        var tokenManager = context.RequestServices.GetRequiredService<IOpenIddictTokenManager>();
+        var token = await tokenManager.CreateAsync(descriptor, context.RequestAborted).ConfigureAwait(false);
+
+        // The link's value holds the id of the entry, which exists only now; its hash is stored on the entry, the value is not.
+        var tokenId = await tokenManager.GetIdAsync(token, context.RequestAborted).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The token store returned no id for a new CIBA request.");
+        var link = ApprovalPage.NewLinkValue(tokenId, out var linkHash);
+        descriptor.Properties[ApprovalPage.LinkHashProperty] = JsonString(linkHash);
+        await tokenManager.UpdateAsync(token, descriptor, context.RequestAborted).ConfigureAwait(false);
+        return (authReqId, tokenId, link, now + lifetime);
     }
 
     /// <summary>The client of the request, or null when it did not authenticate as a confidential client.</summary>
@@ -360,6 +430,12 @@ internal static partial class CibaEndpoint
 
         await context.Response.Body.WriteAsync(buffer.WrittenMemory, context.RequestAborted).ConfigureAwait(false);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A CIBA request of client {ClientId} was refused: the client already made {MaxRequests} requests within {Window}. Nothing is stored and no email is sent.")]
+    private static partial void TooManyFromClient(ILogger logger, string clientId, int maxRequests, TimeSpan window);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "A CIBA request of client {ClientId} was refused: the person already got {MaxEmails} emails within {Window}. Nothing is stored and no email is sent.")]
+    private static partial void TooManyForAddress(ILogger logger, string clientId, int maxEmails, TimeSpan window);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "A CIBA request named a person who may not sign in, by the source of who may sign in; nothing is stored.")]
     private static partial void Refused(ILogger logger);

@@ -51,6 +51,7 @@ builder.Services.AddMagicLinkApi(ProofClients.ApiAudience, ProofClients.ApiScope
 builder.Services.AddMagicLinkSignInSource<ProofSignInSource>();
 builder.Services.AddSingleton<ProofMailbox>();
 builder.Services.AddSingleton<ISignInMessageSender>(static services => services.GetRequiredService<ProofMailbox>());
+builder.Services.AddSingleton<IApprovalMessageSender>(static services => services.GetRequiredService<ProofMailbox>());
 
 // Registered after the store, so the migrations have run when the client is registered.
 builder.Services.AddHostedService<ProofClientRegistration>();

@@ -28,8 +28,9 @@ public sealed class MagicLinkOptions
     public TimeSpan EmailLimitWindow { get; set; } = TimeSpan.FromMinutes(15);
 
     /// <summary>
-    /// How many sign-ins one client IP address starts within <see cref="ClientLimitWindow"/>, for any addresses, known or
-    /// not. Beyond that the sign-in page answers as always, but sends no email, so nobody can mail or probe many
+    /// How many sign-ins one client IP address starts within <see cref="ClientLimitWindow"/> on the sign-in page, and how many
+    /// CIBA requests one client id makes within it at the backchannel endpoint, for any addresses, known or
+    /// not. Beyond that the sign-in page answers as always, but sends no email, and the backchannel endpoint answers 400 <c>access_denied</c>, so nobody can mail or probe many
     /// addresses from one machine. An IPv6 address counts by its /64 network. Defaults to 20.
     /// </summary>
     /// <remarks>
@@ -39,7 +40,8 @@ public sealed class MagicLinkOptions
     public int MaxSignInsPerClient { get; set; } = 20;
 
     /// <summary>
-    /// The sliding window <see cref="MaxSignInsPerClient"/> counts in. Defaults to 15 minutes.
+    /// The sliding window <see cref="MaxSignInsPerClient"/> counts in: sign-ins per client IP address on the sign-in page,
+    /// CIBA requests per client id at the backchannel endpoint. Defaults to 15 minutes.
     /// </summary>
     public TimeSpan ClientLimitWindow { get; set; } = TimeSpan.FromMinutes(15);
 

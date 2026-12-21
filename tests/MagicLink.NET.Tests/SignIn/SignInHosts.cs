@@ -252,6 +252,28 @@ public class SignInHosts : IAsyncLifetime
         File.SetLastWriteTimeUtc(PeopleFile, previous.AddSeconds(1));
     }
 
+    private int _lookUps;
+
+    /// <summary>How many times the sign-in source was asked about an address.</summary>
+    internal int LookUps => Volatile.Read(ref _lookUps);
+
+    private void CountLookUps(IServiceCollection services)
+    {
+        var inner = services.Last(static d => d.ServiceType == typeof(ISignInSource));
+        var innerType = inner.ImplementationType ?? throw new InvalidOperationException("The sign-in source must be registered by type.");
+        services.Remove(inner);
+        services.AddSingleton<ISignInSource>(sp => new CountingSource((ISignInSource)ActivatorUtilities.CreateInstance(sp, innerType), this));
+    }
+
+    private sealed class CountingSource(ISignInSource inner, SignInHosts hosts) : ISignInSource
+    {
+        public ValueTask<SignInAccess> LookUpAsync(string email, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref hosts._lookUps);
+            return inner.LookUpAsync(email, cancellationToken);
+        }
+    }
+
     private WebApplication BuildMagicLink(string connectionString)
     {
         var builder = WebApplication.CreateSlimBuilder(HostArgs);
@@ -263,7 +285,9 @@ public class SignInHosts : IAsyncLifetime
         builder.Services.AddMagicLinkSignInFile(options => options.Path = PeopleFile);
         builder.Services.AddMagicLinkApi(OrdersApi);
         builder.Services.AddMagicLinkApi(LedgerApi, LedgerRead, LedgerWrite);
+        CountLookUps(builder.Services);
         builder.Services.AddSingleton<ISignInMessageSender>(Mailbox);
+        builder.Services.AddSingleton<IApprovalMessageSender>(Mailbox);
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Logging.AddProvider(Logs);
 
