@@ -281,6 +281,6 @@ public sealed class BrowserSignInTests(SignInHosts hosts) : IClassFixture<SignIn
         Assert.Contains("S256", Strings(root.GetProperty("code_challenge_methods_supported")), StringComparer.Ordinal);
         Assert.Contains("email", Strings(root.GetProperty("scopes_supported")), StringComparer.Ordinal);
         Assert.Contains("offline_access", Strings(root.GetProperty("scopes_supported")), StringComparer.Ordinal);
-        Assert.Equal(["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"], Strings(root.GetProperty("grant_types_supported")).Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:openid:params:grant-type:ciba"], Strings(root.GetProperty("grant_types_supported")).Order(StringComparer.Ordinal), StringComparer.Ordinal);
     }
 }

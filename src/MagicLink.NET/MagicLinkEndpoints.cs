@@ -34,6 +34,7 @@ internal static partial class MagicLinkEndpoints
 
         endpoints.MapMethods("/" + AuthorizationPath, [HttpMethods.Get, HttpMethods.Post], new RequestDelegate(AuthorizeAsync));
         endpoints.MapPost("/" + TokenPath, new RequestDelegate(TokenAsync));
+        endpoints.MapPost("/" + CibaEndpoint.Path, new RequestDelegate(CibaEndpoint.HandleAsync));
         endpoints.MapSignInPage();
         endpoints.MapDevicePage();
         return endpoints;
@@ -87,7 +88,14 @@ internal static partial class MagicLinkEndpoints
         var request = context.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("OpenIddict did not attach the token request.");
 
-        // OpenIddict rejects every grant type the server does not allow, so only these three get here.
+        // OpenIddict rejects every grant type the server does not allow. The CIBA grant is allowed, but nothing
+        // redeems an auth_req_id yet, so it gets an OAuth error instead of a server error.
+        if (string.Equals(request.GrantType, MagicLinkCiba.GrantType, StringComparison.Ordinal))
+        {
+            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "The auth_req_id is not valid.")).ConfigureAwait(false);
+            return;
+        }
+
         if (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType() && !request.IsDeviceCodeGrantType())
         {
             throw new InvalidOperationException($"The grant type '{request.GrantType}' is not handled.");

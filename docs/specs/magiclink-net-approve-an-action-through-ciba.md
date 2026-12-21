@@ -18,7 +18,7 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 
 **In**
 
-* The CIBA backchannel authentication endpoint, in poll mode only. The person is named by their email address in `login_hint`.
+* The CIBA backchannel authentication endpoint at `connect/ciba`, in poll mode only. The client authenticates with its secret (`client_secret_basic` or `client_secret_post`); a public client gets `invalid_client`. The person is named by their email address in `login_hint`.
 * An email to the person that names the asking client and shows the `binding_message`, with a link to a page with **Approve** and **Deny**.
 * One decision per request. A request is open for 10 minutes by default; a client may ask for less with `requested_expiry`.
 * Only clients that are allowed the CIBA grant may ask, in code and in the container's settings.
@@ -45,8 +45,8 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 
 ## Open questions
 
-* *Does OpenIddict support CIBA, or does MagicLink.NET build it as a custom grant type? Not confirmed on 2026-12-13.*
-* *Is `binding_message` required, or optional with a generic text in the email?*
+* *Does OpenIddict support CIBA, or does MagicLink.NET build it as a custom grant type?* Answered: OpenIddict 7.10.1 has no CIBA support, so MagicLink.NET registers the grant type with `AllowCustomFlow`, serves the endpoint itself and stores each open request as an OpenIddict token entry (hash of the `auth_req_id` only).
+* *Is `binding_message` required, or optional with a generic text in the email?* Answered: required; a request without one gets `invalid_request`.
 * *Do the tokens carry the approved action, for example the `binding_message` as a claim, so the app can show what was approved?*
 * *When messaging apps come as a channel, does that change the decision to keep sign-in to email only?*
 
