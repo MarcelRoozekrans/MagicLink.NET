@@ -142,7 +142,7 @@ The link's value is in its query string, so the web server's own request log can
 link or its value; a host that keeps request logs sets the log level of `Microsoft.AspNetCore.Hosting.Diagnostics` to
 `Warning` or higher.
 
-The default sender is SMTP too, with the same settings; its subject is `MagicLinkSmtpOptions.ApprovalSubject`. Implement
+The default sender is SMTP too, with the same settings; its subject is "Approval needed". Implement
 `IApprovalMessageSender` to send it another way:
 
 <!-- snippet: SignInEmail_ApprovalSender -->

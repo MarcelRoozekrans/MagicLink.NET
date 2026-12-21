@@ -51,11 +51,6 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
             failures.Add("MagicLinkSmtpOptions.Subject must not be empty.");
         }
 
-        if (string.IsNullOrWhiteSpace(options.ApprovalSubject))
-        {
-            failures.Add("MagicLinkSmtpOptions.ApprovalSubject must not be empty.");
-        }
-
         if (failures.Count == 0)
         {
             return ValidateOptionsResult.Success;

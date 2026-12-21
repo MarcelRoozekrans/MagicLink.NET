@@ -35,7 +35,7 @@ internal sealed class SmtpApprovalMessageSender : IApprovalMessageSender
         using var mail = new MimeMessage();
         mail.From.Add(MailboxAddress.Parse(options.From!));
         mail.To.Add(MailboxAddress.Parse(message.Email));
-        mail.Subject = options.ApprovalSubject;
+        mail.Subject = "Approval needed";
         mail.Body = new TextPart("plain") { Text = Body(message) };
 
         using var client = new SmtpClient();

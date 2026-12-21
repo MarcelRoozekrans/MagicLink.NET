@@ -30,7 +30,4 @@ public sealed class MagicLinkSmtpOptions
 
     /// <summary>The subject of the email. Defaults to "Your sign-in link and code".</summary>
     public string Subject { get; set; } = "Your sign-in link and code";
-
-    /// <summary>The subject of the approval email of a CIBA request. Defaults to "Approval needed".</summary>
-    public string ApprovalSubject { get; set; } = "Approval needed";
 }
