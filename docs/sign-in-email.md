@@ -138,6 +138,10 @@ retries as the sign-in email, so the backchannel endpoint does not wait for SMTP
 limit or the per-client limit (`MaxSignInsPerClient`, counted per client id here) is answered with `access_denied` and
 sends nothing.
 
+The link's value is in its query string, so the web server's own request log can show it. MagicLink.NET never logs the
+link or its value; a host that keeps request logs sets the log level of `Microsoft.AspNetCore.Hosting.Diagnostics` to
+`Warning` or higher.
+
 The default sender is SMTP too, with the same settings; its subject is `MagicLinkSmtpOptions.ApprovalSubject`. Implement
 `IApprovalMessageSender` to send it another way:
 

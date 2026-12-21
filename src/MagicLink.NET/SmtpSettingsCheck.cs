@@ -43,7 +43,7 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
 
         if (options.From is null || !MailboxAddress.TryParse(options.From, out _))
         {
-            failures.Add("MagicLinkSmtpOptions.From must be the email address the sign-in email is sent from.");
+            failures.Add("MagicLinkSmtpOptions.From must be the email address the email is sent from.");
         }
 
         if (string.IsNullOrWhiteSpace(options.Subject))
@@ -56,7 +56,13 @@ internal sealed class SmtpSettingsCheck(IServiceProvider services) : IValidateOp
             failures.Add("MagicLinkSmtpOptions.ApprovalSubject must not be empty.");
         }
 
-        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        if (failures.Count == 0)
+        {
+            return ValidateOptionsResult.Success;
+        }
+
+        var note = $" MagicLink.NET sends {Needs(signInSmtp, approvalSmtp)} over SMTP; to avoid SMTP, register your own {Replace(signInSmtp, approvalSmtp)}.";
+        return ValidateOptionsResult.Fail(failures.Select(failure => failure.Contains("over SMTP unless", StringComparison.Ordinal) ? failure : failure + note));
     }
 
     private static string Needs(bool signIn, bool approval) => signIn && approval ? "the sign-in email (ISignInMessageSender) and the approval email (IApprovalMessageSender)" : signIn ? "the sign-in email (ISignInMessageSender)" : "the approval email (IApprovalMessageSender)";
