@@ -222,10 +222,14 @@ The clients in the settings are the full list. Each start adds new ones, updates
 are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
 a PostgreSQL advisory lock.
 
-An older version that does not know `Ciba` does the same with the settings it understands when it starts on the same
-store: it takes the CIBA permission away from a client that has other flows, so that client's approval requests fail
-at the token endpoint, even those a person already approved. Before you go back to such a version, let open approval
-requests finish or expire, and stop the clients from starting new ones.
+An older version that does not know `Ciba` reads the same settings without it. Before you go back to such a version:
+
+* Let open approval requests finish or expire, and stop the clients from starting new ones. The older version takes
+  the CIBA permission away from a client that has other flows, so that client's approval requests fail at the token
+  endpoint, even those a person already approved.
+* Give every client that has only `Ciba` a redirect URI or the device flow, or remove it from the list. The older
+  version refuses a client with neither and does not start at all, for any client. A client you remove is removed from
+  the store at its start, together with its authorizations and tokens.
 
 ## APIs
 
