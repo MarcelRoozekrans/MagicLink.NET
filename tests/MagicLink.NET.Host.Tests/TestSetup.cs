@@ -20,6 +20,11 @@ internal sealed class TestSetup : IDisposable
     /// <summary>A CLI that signs in with the device flow only, without a redirect URI.</summary>
     public const string DeviceClient = "host-test-device";
 
+    /// <summary>A confidential client that asks a person to approve an action through CIBA, without a redirect URI.</summary>
+    public const string CibaClient = "host-test-ciba";
+
+    public const string CibaSecret = "host-test-ciba-secret";
+
     public const string RedirectUri = "http://localhost/callback";
 
     /// <summary>The audience of the API the settings register, which <see cref="ApiScope"/> stands for.</summary>
@@ -70,6 +75,7 @@ internal sealed class TestSetup : IDisposable
         ["MagicLink:Smtp:Port"] = smtpPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
         ["MagicLink:Smtp:Security"] = "None",
         ["MagicLink:Smtp:From"] = "Sign-in <signin@example.com>",
+        ["MagicLink:MaxEmailsPerAddress"] = "50",
         ["MagicLink:Clients:0:ClientId"] = PublicClient,
         ["MagicLink:Clients:0:RedirectUris:0"] = RedirectUri,
         ["MagicLink:Clients:0:Scopes:0"] = "email",
@@ -83,6 +89,9 @@ internal sealed class TestSetup : IDisposable
         ["MagicLink:Clients:2:ClientId"] = DeviceClient,
         ["MagicLink:Clients:2:DeviceFlow"] = "true",
         ["MagicLink:Clients:2:Scopes:0"] = "offline_access",
+        ["MagicLink:Clients:3:ClientId"] = CibaClient,
+        ["MagicLink:Clients:3:ClientSecret"] = CibaSecret,
+        ["MagicLink:Clients:3:Ciba"] = "true",
     };
 
     public static void WritePeople(string path, string email, string group) =>

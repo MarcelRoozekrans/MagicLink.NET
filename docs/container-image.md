@@ -74,7 +74,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Smtp__Host`, `__Port`, `__Security`, `__UserName`, `__Password`, `__From`, `__Subject` | The SMTP server that sends the sign-in email. `Host` and `From` are required. See [The sign-in email](sign-in-email.md) for the defaults. |
 | `MagicLink__CodeLifetime` | How long a code works, from when the sign-in page answers. `00:10:00` by default; it must be longer than `MagicLink__MinimumAnswerTime`. |
 | `MagicLink__MaxCodeAttempts` | How often a code may be tried. `5` by default. |
-| `MagicLink__MaxEmailsPerAddress`, `MagicLink__EmailLimitWindow` | How many sign-in emails one address gets, `5` by default, within a sliding window of `00:15:00` by default. |
+| `MagicLink__MaxEmailsPerAddress`, `MagicLink__EmailLimitWindow` | How many emails one address gets, `5` by default, within a sliding window of `00:15:00` by default. Sign-in emails and CIBA approval emails count together. |
 | `MagicLink__MaxSignInsPerClient`, `MagicLink__ClientLimitWindow` | On the sign-in page, how many sign-ins one client IP address starts, for any addresses, and at the CIBA backchannel endpoint, how many requests one client id makes: `20` by default, within a sliding window of `00:15:00` by default. An IPv6 address counts by its /64 network. |
 | `MagicLink__MinimumAnswerTime` | The least time the sign-in page takes to answer a typed address, known or not, so the time does not tell which addresses exist. `00:00:00.500` by default; `00:00:00` turns it off, and it can be at most `00:00:10` and must be shorter than `MagicLink__CodeLifetime`. See [the same time to answer](sign-in-security.md#the-same-time-to-answer). |
 | `MagicLink__ForwardedHeaders__KnownProxies__0` | A reverse proxy whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are trusted, as an IP address such as `10.0.0.5`. |
@@ -82,6 +82,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Clients__0__ClientId` | An application that may sign people in. See [Clients](#clients). |
 | `MagicLink__Clients__0__RedirectUris__0` | Where MagicLink.NET sends the person back to with the authorization code. |
 | `MagicLink__Clients__0__DeviceFlow` | `true` for a CLI that signs in with the device flow. |
+| `MagicLink__Clients__0__Ciba` | `true` for a client that asks a person to approve an action with CIBA. It needs `MagicLink__Clients__0__ClientSecret`: CIBA is for confidential clients. |
 | `MagicLink__Clients__0__ClientSecret` | The secret of a web app with a server side. |
 | `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
 | `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
@@ -196,13 +197,21 @@ MagicLink__Clients__0__Scopes__1=offline_access
 MagicLink__Clients__1__ClientId=cli
 MagicLink__Clients__1__DeviceFlow=true
 MagicLink__Clients__1__Scopes__0=email
+
+MagicLink__Clients__2__ClientId=agent
+MagicLink__Clients__2__ClientSecret=change-me-too
+MagicLink__Clients__2__Ciba=true
 ```
 
 * **Redirect URIs** give the client the authorization code flow with PKCE. Each must be an https address, or http on
   localhost or a loopback address, as a CLI uses for its callback. It must not have a fragment, or an `iss` parameter,
   which MagicLink.NET adds itself.
 * **`DeviceFlow`** set to `true` lets the client sign in with the device flow: the person types a user code in a
-  browser. A client needs redirect URIs, the device flow, or both.
+  browser.
+* **`Ciba`** set to `true` lets the client ask a person to approve an action with CIBA: the person decides from
+  an email. It needs a `ClientSecret`, since CIBA is for confidential clients; without one the start stops and names
+  the setting.
+* A client needs redirect URIs, the device flow, CIBA, or a combination.
 * **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
   public, such as a CLI, and proves itself with PKCE.
 * **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. A scope that an API
@@ -212,6 +221,15 @@ MagicLink__Clients__1__Scopes__0=email
 The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
 are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
 a PostgreSQL advisory lock.
+
+An older version that does not know `Ciba` reads the same settings without it. Before you go back to such a version:
+
+* Let open approval requests finish or expire, and stop the clients from starting new ones. The older version takes
+  the CIBA permission away from a client that has other flows, so that client's approval requests fail at the token
+  endpoint, even those a person already approved.
+* Give every client that has only `Ciba` a redirect URI or the device flow, or remove it from the list. The older
+  version refuses a client with neither and does not start at all, for any client. A client you remove is removed from
+  the store at its start, together with its authorizations and tokens.
 
 ## APIs
 

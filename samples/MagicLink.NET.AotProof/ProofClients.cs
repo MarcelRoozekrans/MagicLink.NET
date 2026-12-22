@@ -29,4 +29,10 @@ public static class ProofClients
 
     /// <summary>The scope of the API the proof registers.</summary>
     public const string ApiScope = "proof.api";
+
+    /// <summary>A confidential client that asks a person to approve an action through CIBA.</summary>
+    public const string CibaClientId = "proof-ciba";
+
+    /// <summary>The secret of <see cref="CibaClientId"/>.</summary>
+    public const string CibaClientSecret = "proof-ciba-secret";
 }

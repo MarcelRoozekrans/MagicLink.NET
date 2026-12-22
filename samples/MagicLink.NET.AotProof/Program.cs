@@ -44,6 +44,9 @@ builder.Services.AddDataProtection()
     .SetApplicationName("MagicLink.NET.AotProof")
     .PersistKeysToMagicLinkStore();
 
+// Proof-only: every flow test mails the same person, so the default of 5 emails per 15 minutes would run out.
+builder.Services.Configure<MagicLinkOptions>(options => options.MaxEmailsPerAddress = 50);
+
 // The app's own API, registered with its audience and scope; discovery lists the scope.
 builder.Services.AddMagicLinkApi(ProofClients.ApiAudience, ProofClients.ApiScope);
 
@@ -69,6 +72,9 @@ app.MapGet("/api/me", (ClaimsPrincipal user) => new MeResponse(user.GetClaim(Cla
 
 // Proof-only: the sign-in emails to an address, whose code a person would read in their mailbox.
 app.MapGet("/proof/mailbox", (string email, ProofMailbox mailbox) => mailbox.For(email));
+
+// Proof-only: the approval emails to an address, whose link a person would open in their mailbox.
+app.MapGet("/proof/approvals", (string email, ProofMailbox mailbox) => mailbox.ApprovalsFor(email));
 
 await app.RunAsync().ConfigureAwait(false);
 

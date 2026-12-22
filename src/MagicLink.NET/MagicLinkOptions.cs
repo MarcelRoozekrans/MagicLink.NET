@@ -17,8 +17,9 @@ public sealed class MagicLinkOptions
     public int MaxCodeAttempts { get; set; } = 5;
 
     /// <summary>
-    /// How many sign-in emails one address gets within <see cref="EmailLimitWindow"/>. Beyond that the sign-in page
-    /// answers as always, but sends no email, so nobody can flood a person's mailbox. Defaults to 5.
+    /// How many emails one address gets within <see cref="EmailLimitWindow"/>: sign-in emails and CIBA approval emails
+    /// count together. Beyond that the sign-in page answers as always, but sends no email, and the CIBA backchannel
+    /// endpoint refuses the request, so nobody can flood a person's mailbox. Defaults to 5.
     /// </summary>
     public int MaxEmailsPerAddress { get; set; } = 5;
 
