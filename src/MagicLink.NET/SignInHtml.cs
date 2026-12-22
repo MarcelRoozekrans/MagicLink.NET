@@ -22,6 +22,10 @@ internal static class SignInHtml
         "default-src 'none'; style-src 'sha256-" + Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(Style))) +
         "'; frame-ancestors 'none'; base-uri 'none'";
 
+    private const string DecisionButtons =
+        "<button type=\"submit\" name=\"" + ApprovalPage.DecisionField + "\" value=\"" + ApprovalPage.ApproveValue + "\">Approve</button>" +
+        "<button type=\"submit\" name=\"" + ApprovalPage.DecisionField + "\" value=\"" + ApprovalPage.DenyValue + "\">Deny</button>";
+
     /// <summary>The page that asks for an email address.</summary>
     public static Task EmailFormAsync(HttpContext context, AntiforgeryTokenSet antiforgery, string returnUrl, string? email, string? error, int status) =>
         WriteAsync(context, status, "Sign in", new StringBuilder()
@@ -115,10 +119,37 @@ internal static class SignInHtml
             .Append("<form method=\"post\" action=\"").Append(Encode(Action(context, ApprovalPage.Path))).Append("\">")
             .Append(Hidden(antiforgery.FormFieldName, antiforgery.RequestToken!))
             .Append(Hidden(ApprovalPage.TokenField, linkValue))
-            .Append("<button type=\"submit\" name=\"").Append(ApprovalPage.DecisionField).Append("\" value=\"").Append(ApprovalPage.ApproveValue).Append("\">Approve</button>")
-            .Append("<button type=\"submit\" name=\"").Append(ApprovalPage.DecisionField).Append("\" value=\"").Append(ApprovalPage.DenyValue).Append("\">Deny</button>")
+            .Append(DecisionButtons)
             .Append("</form>")
             .ToString());
+
+    /// <summary>The page that lists the open approval requests of the signed-in person, each with its own buttons.</summary>
+    public static Task ApprovalListAsync(HttpContext context, AntiforgeryTokenSet antiforgery, string email, IReadOnlyList<ApprovalPage.Found> requests, DateTimeOffset now)
+    {
+        var body = new StringBuilder()
+            .Append("<h1>Open approval requests</h1>")
+            .Append("<p>Signed in as ").Append(Encode(email)).Append(".</p>");
+        if (requests.Count == 0)
+        {
+            body.Append("<p>You have no open approval requests.</p>");
+        }
+
+        foreach (var request in requests)
+        {
+            // Rounded up, so a request that can still be decided never shows zero minutes.
+            var minutes = (int)Math.Ceiling((request.ExpiresAt - now).TotalMinutes);
+            body.Append("<hr><p>").Append(Encode(request.ClientName)).Append(" asks you to approve this:</p>")
+                .Append("<p><strong>").Append(Encode(request.BindingMessage)).Append("</strong></p>")
+                .Append("<p>").Append(minutes).Append(minutes == 1 ? " minute left.</p>" : " minutes left.</p>")
+                .Append("<form method=\"post\" action=\"").Append(Encode(Action(context, ApprovalListPage.Path))).Append("\">")
+                .Append(Hidden(antiforgery.FormFieldName, antiforgery.RequestToken!))
+                .Append(Hidden(ApprovalListPage.RequestField, request.Id))
+                .Append(DecisionButtons)
+                .Append("</form>");
+        }
+
+        return WriteAsync(context, StatusCodes.Status200OK, "Open approval requests", body.ToString());
+    }
 
     /// <summary>The page after a decision.</summary>
     public static Task ApprovalDecidedAsync(HttpContext context, bool approved) =>

@@ -27,7 +27,10 @@ internal static partial class MagicLinkEndpoints
     public const string DeviceAuthorizationPath = "connect/device";
     public const string VerificationPath = "connect/verify";
 
-    /// <summary>Maps the authorization and token endpoints, the sign-in page, and the page where a person approves a device.</summary>
+    /// <summary>
+    /// Maps the authorization, token and CIBA endpoints, the sign-in page, and the pages where a person approves a device
+    /// or decides approval requests.
+    /// </summary>
     public static IEndpointRouteBuilder MapMagicLinkEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -38,6 +41,7 @@ internal static partial class MagicLinkEndpoints
         endpoints.MapSignInPage();
         endpoints.MapDevicePage();
         endpoints.MapApprovalPage();
+        endpoints.MapApprovalListPage();
         return endpoints;
     }
 

@@ -165,6 +165,39 @@ public sealed class FlowTests(ProofHost host) : IClassFixture<ProofHost>
         Assert.Equal(ProofClients.TestPerson, me.RootElement.GetProperty("subject").GetString());
     }
 
+    [Fact]
+    public async Task A_signed_in_person_denies_a_request_on_the_page_of_open_requests()
+    {
+        var text = "Pay " + Guid.NewGuid().ToString("N");
+        using var started = await PostCiba("/connect/ciba", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["client_id"] = ProofClients.CibaClientId,
+            ["client_secret"] = ProofClients.CibaClientSecret,
+            ["scope"] = "openid",
+            ["login_hint"] = ProofClients.TestPerson,
+            ["binding_message"] = text,
+        });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        using var request = await ReadJson(started);
+
+        var browser = new ProofBrowser(Client);
+        using (var page = await SignInAsync(browser, "/approvals"))
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            using var decided = await browser.SubmitFormOfAsync(page, text, ("decision", "deny"));
+            Assert.Equal(HttpStatusCode.SeeOther, decided.StatusCode);
+        }
+
+        using var tokens = await PostCiba("/connect/token", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["grant_type"] = "urn:openid:params:grant-type:ciba",
+            ["client_id"] = ProofClients.CibaClientId,
+            ["client_secret"] = ProofClients.CibaClientSecret,
+            ["auth_req_id"] = request.RootElement.GetProperty("auth_req_id").GetString()!,
+        });
+        Assert.Equal("access_denied", await Error(tokens));
+    }
+
     private async Task<HttpResponseMessage> PostCiba(string path, IEnumerable<KeyValuePair<string, string>> form)
     {
         using var content = new FormUrlEncodedContent(form);

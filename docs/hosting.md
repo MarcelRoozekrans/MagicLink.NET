@@ -92,6 +92,7 @@ details.
 | `/connect/userinfo` | User info, answered by OpenIddict. |
 | `/connect/device` | Where a command-line tool asks for a device code. |
 | `/connect/verify` | The page where a person types the user code a command-line tool shows. |
+| `/approvals` | The page where a signed-in person sees their open CIBA approval requests and approves or denies them. |
 | `/signin` | The sign-in page, where a person types their email address and then confirms with the link or the code. |
 
 OpenIddict answers discovery and the key set itself. The endpoints allow anonymous access, so an app whose fallback
