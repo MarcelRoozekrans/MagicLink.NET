@@ -74,7 +74,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Smtp__Host`, `__Port`, `__Security`, `__UserName`, `__Password`, `__From`, `__Subject` | The SMTP server that sends the sign-in email. `Host` and `From` are required. See [The sign-in email](sign-in-email.md) for the defaults. |
 | `MagicLink__CodeLifetime` | How long a code works, from when the sign-in page answers. `00:10:00` by default; it must be longer than `MagicLink__MinimumAnswerTime`. |
 | `MagicLink__MaxCodeAttempts` | How often a code may be tried. `5` by default. |
-| `MagicLink__MaxEmailsPerAddress`, `MagicLink__EmailLimitWindow` | How many sign-in emails one address gets, `5` by default, within a sliding window of `00:15:00` by default. |
+| `MagicLink__MaxEmailsPerAddress`, `MagicLink__EmailLimitWindow` | How many emails one address gets, `5` by default, within a sliding window of `00:15:00` by default. Sign-in emails and CIBA approval emails count together. |
 | `MagicLink__MaxSignInsPerClient`, `MagicLink__ClientLimitWindow` | On the sign-in page, how many sign-ins one client IP address starts, for any addresses, and at the CIBA backchannel endpoint, how many requests one client id makes: `20` by default, within a sliding window of `00:15:00` by default. An IPv6 address counts by its /64 network. |
 | `MagicLink__MinimumAnswerTime` | The least time the sign-in page takes to answer a typed address, known or not, so the time does not tell which addresses exist. `00:00:00.500` by default; `00:00:00` turns it off, and it can be at most `00:00:10` and must be shorter than `MagicLink__CodeLifetime`. See [the same time to answer](sign-in-security.md#the-same-time-to-answer). |
 | `MagicLink__ForwardedHeaders__KnownProxies__0` | A reverse proxy whose `X-Forwarded-For` and `X-Forwarded-Proto` headers are trusted, as an IP address such as `10.0.0.5`. |
@@ -221,6 +221,11 @@ MagicLink__Clients__2__Ciba=true
 The clients in the settings are the full list. Each start adds new ones, updates changed ones, and removes clients that
 are no longer listed, together with their authorizations and tokens. Instances that start together take turns, under
 a PostgreSQL advisory lock.
+
+An older version that does not know `Ciba` does the same with the settings it understands when it starts on the same
+store: it takes the CIBA permission away from a client that has other flows, so that client's approval requests fail
+at the token endpoint, even those a person already approved. Before you go back to such a version, let open approval
+requests finish or expire, and stop the clients from starting new ones.
 
 ## APIs
 

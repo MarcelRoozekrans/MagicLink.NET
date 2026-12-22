@@ -86,9 +86,14 @@ builder.Services.Configure<MagicLinkOptions>(options => options.MinimumAnswerTim
 Two limits keep MagicLink.NET from being used to flood mailboxes or probe addresses. Beyond either one the person sees
 the same answer as always, but no email goes out, and MagicLink.NET logs it.
 
+The per-address limit counts every email to the address, from the sign-in page and from the CIBA backchannel endpoint
+alike, so a person's mailbox has one budget. A client allowed to use CIBA can therefore use up an address's emails for
+the window, and a sign-in started after that sends none, just as when someone types the address on the sign-in page
+more often than the limit. The backchannel endpoint refuses a request beyond the limit with `access_denied`.
+
 | Setting | Container variable | Default | What it limits |
 | --- | --- | --- | --- |
-| `MaxEmailsPerAddress` | `MagicLink__MaxEmailsPerAddress` | `5` | Sign-in emails one address gets within the window. |
+| `MaxEmailsPerAddress` | `MagicLink__MaxEmailsPerAddress` | `5` | Emails one address gets within the window: sign-in emails and CIBA approval emails together. |
 | `EmailLimitWindow` | `MagicLink__EmailLimitWindow` | `00:15:00` | The sliding window for the per-address limit. |
 | `MaxSignInsPerClient` | `MagicLink__MaxSignInsPerClient` | `20` | On the sign-in page, the sign-ins one client IP address starts within the window, for any addresses, known or not; at the CIBA backchannel endpoint, the requests one client id makes within it. |
 | `ClientLimitWindow` | `MagicLink__ClientLimitWindow` | `00:15:00` | The sliding window for the per-client limit: per client IP address on the sign-in page, per client id at the backchannel endpoint. |
