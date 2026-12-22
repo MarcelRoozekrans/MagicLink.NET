@@ -240,14 +240,24 @@ internal sealed class HostSetup
             descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.GrantTypes.AuthorizationCode, Permissions.ResponseTypes.Code]);
             descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
         }
-        else if (!client.DeviceFlow)
+        else if (!client.DeviceFlow && !client.Ciba)
         {
-            problems.Add($"Set {prefix}RedirectUris__0 to the address MagicLink.NET sends the person back to with the authorization code, or {prefix}DeviceFlow to true for a CLI that signs in with a user code.");
+            problems.Add($"Set {prefix}RedirectUris__0 to the address MagicLink.NET sends the person back to with the authorization code, {prefix}DeviceFlow to true for a CLI that signs in with a user code, or {prefix}Ciba to true for a client that asks a person to approve an action.");
         }
 
         if (client.DeviceFlow)
         {
             descriptor.Permissions.UnionWith([Permissions.Endpoints.DeviceAuthorization, Permissions.GrantTypes.DeviceCode]);
+        }
+
+        if (client.Ciba)
+        {
+            if (!confidential)
+            {
+                problems.Add($"{prefix}Ciba is true, but {prefix}ClientSecret is not set. CIBA needs a confidential client: set {prefix}ClientSecret.");
+            }
+
+            descriptor.Permissions.Add(MagicLinkCiba.Permission);
         }
 
         for (var index = 0; index < client.RedirectUris.Count; index++)

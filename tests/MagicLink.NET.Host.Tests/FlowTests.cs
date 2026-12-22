@@ -165,6 +165,53 @@ public sealed class FlowTests(HostUnderTest host) : IClassFixture<HostUnderTest>
         Assert.Empty(await host.Mailbox.ReadAsync(TestSetup.Outsider));
     }
 
+    [Fact]
+    public async Task A_ciba_client_gets_tokens_after_the_person_approves_from_the_email()
+    {
+        var text = "Pay " + Guid.NewGuid().ToString("N");
+        var sentBefore = (await host.Mailbox.ReadAsync(TestSetup.Person)).Count;
+        var started = await PostForm("/connect/ciba", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["client_id"] = TestSetup.CibaClient,
+            ["client_secret"] = TestSetup.CibaSecret,
+            ["scope"] = "openid",
+            ["login_hint"] = TestSetup.Person,
+            ["binding_message"] = text,
+        });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        using var request = JsonDocument.Parse(await started.Content.ReadAsStringAsync(Cancel));
+        var authReqId = request.RootElement.GetProperty("auth_req_id").GetString()!;
+
+        // The person opens the link of the email, which only shows the page, and presses Approve.
+        var link = await host.Mailbox.WaitForApprovalLinkAsync(TestSetup.Person, sentBefore, text);
+        var browser = new TestBrowser(Client);
+        using (var page = await browser.NavigateAsync(TestBrowser.PathOf(link)))
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            using var decided = await browser.SubmitFormAsync(page, ("decision", "approve"));
+            Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
+        }
+
+        using var tokens = await ReadJson(await PostToken(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["grant_type"] = "urn:openid:params:grant-type:ciba",
+            ["client_id"] = TestSetup.CibaClient,
+            ["client_secret"] = TestSetup.CibaSecret,
+            ["auth_req_id"] = authReqId,
+        }));
+
+        using var access = Payload(tokens.RootElement.GetProperty("access_token").GetString()!);
+        Assert.Equal(TestSetup.Person, access.RootElement.GetProperty("sub").GetString());
+        Assert.Contains(TestSetup.Group, GroupsOf(access.RootElement), StringComparer.Ordinal);
+        Assert.True(tokens.RootElement.TryGetProperty("id_token", out _));
+    }
+
+    private async Task<HttpResponseMessage> PostForm(string path, Dictionary<string, string> form)
+    {
+        using var content = new FormUrlEncodedContent(form);
+        return await Client.PostAsync(path, content, Cancel);
+    }
+
     /// <summary>
     /// Signs <see cref="TestSetup.Person"/> in through the host's sign-in page in a fresh browser, with the code from the
     /// email, and returns the authorization code the application receives.

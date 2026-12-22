@@ -82,6 +82,7 @@ The variables use .NET's configuration names: `__` separates the levels, and a l
 | `MagicLink__Clients__0__ClientId` | An application that may sign people in. See [Clients](#clients). |
 | `MagicLink__Clients__0__RedirectUris__0` | Where MagicLink.NET sends the person back to with the authorization code. |
 | `MagicLink__Clients__0__DeviceFlow` | `true` for a CLI that signs in with the device flow. |
+| `MagicLink__Clients__0__Ciba` | `true` for a client that asks a person to approve an action with CIBA. It needs `MagicLink__Clients__0__ClientSecret`: CIBA is for confidential clients. |
 | `MagicLink__Clients__0__ClientSecret` | The secret of a web app with a server side. |
 | `MagicLink__Clients__0__Scopes__0` | A scope the client may ask for besides `openid`. |
 | `MagicLink__Clients__0__DisplayName` | The name of the application, for people. |
@@ -196,13 +197,21 @@ MagicLink__Clients__0__Scopes__1=offline_access
 MagicLink__Clients__1__ClientId=cli
 MagicLink__Clients__1__DeviceFlow=true
 MagicLink__Clients__1__Scopes__0=email
+
+MagicLink__Clients__2__ClientId=agent
+MagicLink__Clients__2__ClientSecret=change-me-too
+MagicLink__Clients__2__Ciba=true
 ```
 
 * **Redirect URIs** give the client the authorization code flow with PKCE. Each must be an https address, or http on
   localhost or a loopback address, as a CLI uses for its callback. It must not have a fragment, or an `iss` parameter,
   which MagicLink.NET adds itself.
 * **`DeviceFlow`** set to `true` lets the client sign in with the device flow: the person types a user code in a
-  browser. A client needs redirect URIs, the device flow, or both.
+  browser.
+* **`Ciba`** set to `true` lets the client ask a person to approve an action with CIBA: the person decides from
+  an email. It needs a `ClientSecret`, since CIBA is for confidential clients; without one the start stops and names
+  the setting.
+* A client needs redirect URIs, the device flow, CIBA, or a combination.
 * **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
   public, such as a CLI, and proves itself with PKCE.
 * **Scopes**: `email`, and `offline_access` for refresh tokens. Every client may ask for `openid`. A scope that an API

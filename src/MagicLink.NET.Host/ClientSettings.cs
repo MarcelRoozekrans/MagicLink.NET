@@ -28,6 +28,12 @@ internal sealed class ClientSettings
     public bool DeviceFlow { get; set; }
 
     /// <summary>
+    /// Whether the client may ask a person to approve an action with CIBA, who decides from an email. It needs a
+    /// <see cref="ClientSecret"/>: CIBA is for confidential clients.
+    /// </summary>
+    public bool Ciba { get; set; }
+
+    /// <summary>
     /// The scopes the application may ask for besides <c>openid</c>: <c>email</c>, and <c>offline_access</c> for refresh
     /// tokens.
     /// </summary>

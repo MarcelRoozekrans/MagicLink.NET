@@ -70,6 +70,9 @@ app.MapGet("/api/me", (ClaimsPrincipal user) => new MeResponse(user.GetClaim(Cla
 // Proof-only: the sign-in emails to an address, whose code a person would read in their mailbox.
 app.MapGet("/proof/mailbox", (string email, ProofMailbox mailbox) => mailbox.For(email));
 
+// Proof-only: the approval emails to an address, whose link a person would open in their mailbox.
+app.MapGet("/proof/approvals", (string email, ProofMailbox mailbox) => mailbox.ApprovalsFor(email));
+
 await app.RunAsync().ConfigureAwait(false);
 
 /// <summary>Exposes the entry point to <c>WebApplicationFactory</c> in the flow tests.</summary>

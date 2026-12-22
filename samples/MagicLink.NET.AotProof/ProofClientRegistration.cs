@@ -36,6 +36,18 @@ internal sealed class ProofClientRegistration(IServiceProvider services) : IHost
     {
         yield return new OpenIddictApplicationDescriptor
         {
+            ClientId = ProofClients.CibaClientId,
+            ClientSecret = ProofClients.CibaClientSecret,
+            ClientType = ClientTypes.Confidential,
+            Permissions =
+            {
+                Permissions.Endpoints.Token,
+                MagicLinkCiba.Permission,
+            },
+        };
+
+        yield return new OpenIddictApplicationDescriptor
+        {
             ClientId = ProofClients.PublicClientId,
             ClientType = ClientTypes.Public,
             RedirectUris = { new Uri(ProofClients.PublicRedirectUri) },

@@ -124,6 +124,81 @@ public sealed class FlowTests(ProofHost host) : IClassFixture<ProofHost>
     }
 
     [Fact]
+    public async Task Ciba_gives_a_confidential_client_tokens_after_the_person_approves_from_the_email()
+    {
+        var text = "Pay " + Guid.NewGuid().ToString("N");
+        var sentBefore = (await ReadApprovalsAsync()).Count;
+        using var started = await PostCiba("/connect/ciba", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["client_id"] = ProofClients.CibaClientId,
+            ["client_secret"] = ProofClients.CibaClientSecret,
+            ["scope"] = "openid",
+            ["login_hint"] = ProofClients.TestPerson,
+            ["binding_message"] = text,
+        });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        using var request = await ReadJson(started);
+        var authReqId = request.RootElement.GetProperty("auth_req_id").GetString()!;
+
+        // The person opens the link of the approval email, which only shows the page, and presses Approve.
+        var link = await WaitForApprovalAsync(sentBefore, text);
+        var browser = new ProofBrowser(Client);
+        using (var page = await browser.NavigateAsync(ProofBrowser.PathOf(new Uri(link))))
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            using var decided = await browser.SubmitFormAsync(page, ("decision", "approve"));
+            Assert.Equal(HttpStatusCode.OK, decided.StatusCode);
+        }
+
+        using var tokens = await PostCiba("/connect/token", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["grant_type"] = "urn:openid:params:grant-type:ciba",
+            ["client_id"] = ProofClients.CibaClientId,
+            ["client_secret"] = ProofClients.CibaClientSecret,
+            ["auth_req_id"] = authReqId,
+        });
+
+        Assert.Equal(HttpStatusCode.OK, tokens.StatusCode);
+        using var body = await ReadJson(tokens);
+        Assert.True(body.RootElement.TryGetProperty("id_token", out _));
+        using var me = await CallApiMe(body.RootElement.GetProperty("access_token").GetString()!);
+        Assert.Equal(ProofClients.TestPerson, me.RootElement.GetProperty("subject").GetString());
+    }
+
+    private async Task<HttpResponseMessage> PostCiba(string path, IEnumerable<KeyValuePair<string, string>> form)
+    {
+        using var content = new FormUrlEncodedContent(form);
+        return await Client.PostAsync(path, content, Cancel);
+    }
+
+    /// <summary>The link of the approval email that asks for <paramref name="text"/>, after the <paramref name="sentBefore"/> emails before it.</summary>
+    private async Task<string> WaitForApprovalAsync(int sentBefore, string text)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var (count, link, message) = await ReadApprovalsAsync();
+            if (count > sentBefore && string.Equals(message, text, StringComparison.Ordinal))
+            {
+                return link!;
+            }
+
+            await Task.Delay(50, Cancel);
+        }
+
+        throw new TimeoutException("No approval email arrived within 5 seconds.");
+    }
+
+    private async Task<(int Count, string? Link, string? Message)> ReadApprovalsAsync()
+    {
+        using var response = await Client.GetAsync("/proof/approvals?email=" + Uri.EscapeDataString(ProofClients.TestPerson), Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = await ReadJson(response);
+        var link = body.RootElement.GetProperty("link");
+        var message = body.RootElement.GetProperty("bindingMessage");
+        return (body.RootElement.GetProperty("count").GetInt32(), link.ValueKind == JsonValueKind.Null ? null : link.GetString(), message.ValueKind == JsonValueKind.Null ? null : message.GetString());
+    }
+
+    [Fact]
     public async Task Wrong_pkce_verifier_is_refused()
     {
         var code = await Authorize(ProofClients.PublicClientId, Challenge(NewVerifier()));

@@ -102,6 +102,37 @@ public sealed class ClientRegistrationTests(PostgresDatabase database) : IClassF
     }
 
     [Fact]
+    public async Task A_ciba_client_gets_the_ciba_grant_and_no_browser_or_device_flow()
+    {
+        var services = await StartAsync(_setup.Settings(database.ConnectionString, smtpPort: 25));
+
+        await using var scope = services.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var ciba = await manager.FindByClientIdAsync(TestSetup.CibaClient, Cancel);
+        Assert.NotNull(ciba);
+        Assert.True(await manager.HasPermissionAsync(ciba, MagicLinkCiba.Permission, Cancel));
+        Assert.True(await manager.HasPermissionAsync(ciba, Permissions.Endpoints.Token, Cancel));
+        Assert.True(await manager.HasClientTypeAsync(ciba, ClientTypes.Confidential, Cancel));
+        Assert.False(await manager.HasPermissionAsync(ciba, Permissions.Endpoints.Authorization, Cancel));
+        Assert.False(await manager.HasPermissionAsync(ciba, Permissions.GrantTypes.DeviceCode, Cancel));
+        var cli = await manager.FindByClientIdAsync(TestSetup.PublicClient, Cancel);
+        Assert.False(await manager.HasPermissionAsync(cli!, MagicLinkCiba.Permission, Cancel));
+    }
+
+    [Fact]
+    public void Ciba_on_a_client_without_a_secret_stops_the_start_and_names_the_setting()
+    {
+        var settings = _setup.Settings("Host=localhost;Database=unused", smtpPort: 25);
+        settings.Remove("MagicLink:Clients:3:ClientSecret");
+
+        using var factory = new HostFactory(settings);
+        var error = Assert.Throws<InvalidOperationException>(() => factory.Services);
+
+        Assert.Contains("MagicLink__Clients__3__Ciba", error.Message, StringComparison.Ordinal);
+        Assert.Contains("MagicLink__Clients__3__ClientSecret", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_changed_secret_replaces_the_old_one()
     {
         var first = _setup.Settings(database.ConnectionString, smtpPort: 25);
