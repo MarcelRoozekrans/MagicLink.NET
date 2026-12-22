@@ -129,12 +129,14 @@ internal static class SignInHtml
         var body = new StringBuilder()
             .Append("<h1>Open approval requests</h1>")
             .Append("<p>Signed in as ").Append(Encode(email)).Append(".</p>");
-        if (requests.Count == 0)
+        // The page checked each request against an earlier clock reading: one that expired since then cannot be decided.
+        var open = requests.Where(request => request.ExpiresAt > now).ToList();
+        if (open.Count == 0)
         {
             body.Append("<p>You have no open approval requests.</p>");
         }
 
-        foreach (var request in requests)
+        foreach (var request in open)
         {
             // Rounded up, so a request that can still be decided never shows zero minutes.
             var minutes = (int)Math.Ceiling((request.ExpiresAt - now).TotalMinutes);
