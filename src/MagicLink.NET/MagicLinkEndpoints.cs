@@ -89,11 +89,10 @@ internal static partial class MagicLinkEndpoints
         var request = context.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("OpenIddict did not attach the token request.");
 
-        // OpenIddict rejects every grant type the server does not allow. The CIBA grant is allowed, but nothing
-        // redeems an auth_req_id yet, so it gets an OAuth error instead of a server error.
+        // The CIBA grant is a custom flow: OpenIddict validated the client and its permission, the stored request answers.
         if (string.Equals(request.GrantType, MagicLinkCiba.GrantType, StringComparison.Ordinal))
         {
-            await context.ForbidAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Error(Errors.InvalidGrant, "The auth_req_id is not valid.")).ConfigureAwait(false);
+            await CibaTokenAsync(context, request).ConfigureAwait(false);
             return;
         }
 

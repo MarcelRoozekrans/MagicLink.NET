@@ -237,27 +237,32 @@ internal static partial class CibaEndpoint
     }
 
     /// <summary>Whether every scope exists and the client may have it; <c>offline_access</c> needs the refresh token grant.</summary>
-    private static async Task<bool> ScopesAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string[] scopes)
+    internal static async Task<bool> ScopesAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string[] scopes)
     {
-        var services = context.RequestServices;
-        var scopeManager = services.GetRequiredService<IOpenIddictScopeManager>();
-        var registered = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue.Scopes;
         foreach (var scope in scopes)
         {
-            var allowed = scope switch
-            {
-                Scopes.OpenId => true,
-                Scopes.OfflineAccess => await applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, context.RequestAborted).ConfigureAwait(false),
-                _ => (registered.Contains(scope) || await scopeManager.FindByNameAsync(scope, context.RequestAborted).ConfigureAwait(false) is not null)
-                    && await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + scope, context.RequestAborted).ConfigureAwait(false),
-            };
-            if (!allowed)
+            if (!await ScopeAllowedAsync(context, application, applications, scope).ConfigureAwait(false))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /// <summary>Whether the scope exists and the client may have it.</summary>
+    internal static async Task<bool> ScopeAllowedAsync(HttpContext context, object application, IOpenIddictApplicationManager applications, string scope)
+    {
+        var services = context.RequestServices;
+        var scopeManager = services.GetRequiredService<IOpenIddictScopeManager>();
+        var registered = services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue.Scopes;
+        return scope switch
+        {
+            Scopes.OpenId => true,
+            Scopes.OfflineAccess => await applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, context.RequestAborted).ConfigureAwait(false),
+            _ => (registered.Contains(scope) || await scopeManager.FindByNameAsync(scope, context.RequestAborted).ConfigureAwait(false) is not null)
+                && await applications.HasPermissionAsync(application, Permissions.Prefixes.Scope + scope, context.RequestAborted).ConfigureAwait(false),
+        };
     }
 
     /// <summary>Stores the open request as a token entry under the hash of a new <c>auth_req_id</c>, and returns the id.</summary>
@@ -401,7 +406,7 @@ internal static partial class CibaEndpoint
         return (id.Length == 0 ? null : id, form[Parameters.ClientSecret].ToString());
     }
 
-    private static JsonElement JsonString(string value)
+    internal static JsonElement JsonString(string value)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))

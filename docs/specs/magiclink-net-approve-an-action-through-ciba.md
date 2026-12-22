@@ -36,7 +36,7 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 
 1. A client allowed CIBA that posts to the backchannel authentication endpoint with a known address in `login_hint` and a `binding_message` gets an `auth_req_id`, `expires_in` and `interval`.
 2. The person gets an email that names the client and shows the `binding_message`, with a link. Opening the link shows the action with **Approve** and **Deny**, and decides nothing.
-3. After **Approve**, the client's token request with the CIBA grant and the `auth_req_id` returns tokens for that person, with the same subject and groups as at sign-in. Before a decision it returns `authorization_pending`, and polling faster than `interval` returns `slow_down`.
+3. After **Approve**, the client's token request with the CIBA grant and the `auth_req_id` returns tokens for that person, with the same subject and groups as at sign-in. Before a decision it returns `authorization_pending`, and polling faster than `interval` returns `slow_down` and changes nothing. The tokens' `auth_time` is when the person approved.
 4. After **Deny** the token request returns `access_denied`; after expiry it returns `expired_token`. A request can be decided once; its link then no longer works.
 5. A request is open for 10 minutes by default. A shorter `requested_expiry` is honoured; a longer one is capped at the default.
 6. A client that is not allowed CIBA gets `unauthorized_client`. An address the source does not know or does not allow gets `unknown_user_id`, and MagicLink.NET logs the refusal for the operator.
@@ -48,6 +48,7 @@ An app or AI agent asks MagicLink.NET to have a person approve one action, and g
 * *Does OpenIddict support CIBA, or does MagicLink.NET build it as a custom grant type?* Answered: OpenIddict 7.10.1 has no CIBA support, so MagicLink.NET registers the grant type with `AllowCustomFlow`, serves the endpoint itself and stores each open request as an OpenIddict token entry (hash of the `auth_req_id` only).
 * *Is `binding_message` required, or optional with a generic text in the email?* Answered: required; a request without one gets `invalid_request`.
 * *Do the tokens carry the approved action, for example the `binding_message` as a claim, so the app can show what was approved?*
+  *Answered (issue #147): not in this milestone. The tokens carry the same claims as a code sign-in; the `binding_message` stays with the stored request and is not a claim.*
 * *When messaging apps come as a channel, does that change the decision to keep sign-in to email only?*
 
 ## Tasks

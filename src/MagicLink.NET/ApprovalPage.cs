@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -44,6 +45,17 @@ internal static partial class ApprovalPage
 
     /// <summary>The property that holds the name the client is shown under.</summary>
     public const string ClientNameProperty = "client_name";
+
+    /// <summary>The property that holds when the person decided, the <c>auth_time</c> of the tokens.</summary>
+    public const string DecidedAtProperty = "decided_at";
+
+    /// <summary>When the person decided the request of <paramref name="descriptor"/>; null when it holds no decision time.</summary>
+    public static DateTimeOffset? DecidedAt(OpenIddictTokenDescriptor descriptor) =>
+        descriptor.Properties.TryGetValue(DecidedAtProperty, out var value)
+            && value.ValueKind == JsonValueKind.String
+            && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var decidedAt)
+            ? decidedAt
+            : null;
 
     /// <summary>Maps the page under <see cref="Path"/>.</summary>
     public static IEndpointRouteBuilder MapApprovalPage(this IEndpointRouteBuilder endpoints)
@@ -94,32 +106,68 @@ internal static partial class ApprovalPage
             return;
         }
 
-        var tokens = Tokens(context);
-        var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
-        if (found is not { } request || !request.Open)
-        {
-            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-            return;
-        }
-
         var approved = string.Equals(decision, ApproveValue, StringComparison.Ordinal);
-        var descriptor = new OpenIddictTokenDescriptor();
-        await tokens.PopulateAsync(descriptor, request.Token, context.RequestAborted).ConfigureAwait(false);
-        descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
-        try
+        var tokens = Tokens(context);
+        Found request;
+
+        // A poll of the client writes to a pending entry too, so a lost race is retried while the request stays open.
+        for (var attempt = 0; ; attempt++)
         {
-            await tokens.UpdateAsync(request.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
-        }
-        catch (OpenIddictExceptions.ConcurrencyException)
-        {
-            // Someone decided in the meantime: the request is decided once.
-            await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-            return;
+            var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+            if (found is not { } candidate || !candidate.Open)
+            {
+                await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                return;
+            }
+
+            var descriptor = await DecisionAsync(context, tokens, candidate.Token, approved).ConfigureAwait(false);
+            try
+            {
+                await tokens.UpdateAsync(candidate.Token, descriptor, context.RequestAborted).ConfigureAwait(false);
+                request = candidate;
+                break;
+            }
+            catch (OpenIddictExceptions.ConcurrencyException) when (attempt < 4)
+            {
+                // Changed in the meantime: look again, and close only when the request is no longer open.
+            }
+            catch (OpenIddictExceptions.ConcurrencyException)
+            {
+                // Out of attempts: only a request that is no longer open is closed; an open one can be tried again.
+                var latest = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+                if (latest is not { Open: true })
+                {
+                    await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
+                    return;
+                }
+
+                await BusyAsync(context).ConfigureAwait(false);
+                return;
+            }
         }
 
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
         Decided(logger, request.Id, approved ? ApprovedStatus : DeniedStatus);
         await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+    }
+
+    /// <summary>The entry of <paramref name="token"/> as the decision leaves it: its status, and when it was decided.</summary>
+    private static async Task<OpenIddictTokenDescriptor> DecisionAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, bool approved)
+    {
+        var descriptor = new OpenIddictTokenDescriptor();
+        await tokens.PopulateAsync(descriptor, token, context.RequestAborted).ConfigureAwait(false);
+        descriptor.Status = approved ? ApprovedStatus : DeniedStatus;
+        var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
+        descriptor.Properties[DecidedAtProperty] = CibaEndpoint.JsonString(now.ToString("O", CultureInfo.InvariantCulture));
+        return descriptor;
+    }
+
+    private static async Task BusyAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.RetryAfter = "1";
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("The request is busy. Go back and press the button again.", context.RequestAborted).ConfigureAwait(false);
     }
 
     private static async Task<Found?> FindAsync(HttpContext context, IOpenIddictTokenManager tokens, string? value)
