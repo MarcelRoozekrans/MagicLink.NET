@@ -33,7 +33,7 @@ A signed-in person sees their open approval requests in MagicLink.NET and approv
 
 ## Open questions
 
-* *Does the page also show recently decided requests, for example of the last day?*
+* *Does the page also show recently decided requests, for example of the last day?* No: decided requests are not shown, there is no history.
 
 ## Tasks
 

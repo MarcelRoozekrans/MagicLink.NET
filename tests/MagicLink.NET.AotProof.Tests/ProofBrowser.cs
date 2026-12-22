@@ -56,9 +56,21 @@ internal sealed partial class ProofBrowser(HttpClient client)
     }
 
     /// <summary>Reads the one form on <paramref name="page"/> and posts it with its hidden fields and <paramref name="fields"/>.</summary>
-    public async Task<HttpResponseMessage> SubmitFormAsync(HttpResponseMessage page, params (string Name, string Value)[] fields)
+    public async Task<HttpResponseMessage> SubmitFormAsync(HttpResponseMessage page, params (string Name, string Value)[] fields) =>
+        await SubmitAsync(await page.Content.ReadAsStringAsync(Cancel), fields);
+
+    /// <summary>
+    /// Posts, as <see cref="SubmitFormAsync"/> does, the form of the part of <paramref name="page"/> that shows
+    /// <paramref name="text"/>, on a page that separates its forms with rules.
+    /// </summary>
+    public async Task<HttpResponseMessage> SubmitFormOfAsync(HttpResponseMessage page, string text, params (string Name, string Value)[] fields)
     {
         var html = await page.Content.ReadAsStringAsync(Cancel);
+        return await SubmitAsync(Assert.Single(html.Split("<hr>"), part => part.Contains(text, StringComparison.Ordinal)), fields);
+    }
+
+    private async Task<HttpResponseMessage> SubmitAsync(string html, (string Name, string Value)[] fields)
+    {
         var form = FormTag().Match(html);
         Assert.True(form.Success, "The page has no form: " + html);
         var hidden = HiddenInput().Matches(html)

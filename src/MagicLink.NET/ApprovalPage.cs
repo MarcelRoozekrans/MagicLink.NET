@@ -92,32 +92,51 @@ internal static partial class ApprovalPage
     /// <summary>Records the decision of the button that was pressed, when the request is still open.</summary>
     private static async Task DecideAsync(HttpContext context)
     {
-        var form = await SignInPage.ReadFormAsync(context).ConfigureAwait(false);
-        if (form is null)
+        if (await ReadDecisionAsync(context).ConfigureAwait(false) is not var (form, approved))
         {
-            await SignInHtml.BadRequestAsync(context).ConfigureAwait(false);
             return;
         }
 
-        var decision = form[DecisionField].ToString();
-        if (decision is not (ApproveValue or DenyValue))
-        {
-            await SignInHtml.BadRequestAsync(context).ConfigureAwait(false);
-            return;
-        }
-
-        var approved = string.Equals(decision, ApproveValue, StringComparison.Ordinal);
         var tokens = Tokens(context);
+        if (await RecordAsync(context, tokens, () => FindAsync(context, tokens, form[TokenField].ToString()), approved).ConfigureAwait(false))
+        {
+            await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The posted form of a decision and whether it approves; null, with the request answered, when the form fails the
+    /// antiforgery check or names no decision.
+    /// </summary>
+    internal static async Task<(IFormCollection Form, bool Approved)?> ReadDecisionAsync(HttpContext context)
+    {
+        var form = await SignInPage.ReadFormAsync(context).ConfigureAwait(false);
+        var decision = form?[DecisionField].ToString();
+        if (form is null || decision is not (ApproveValue or DenyValue))
+        {
+            await SignInHtml.BadRequestAsync(context).ConfigureAwait(false);
+            return null;
+        }
+
+        return (form, string.Equals(decision, ApproveValue, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Records a decision on the request <paramref name="find"/> returns: the one way every page decides. False, with the
+    /// request answered, when there is no such open request or it stays too busy to write.
+    /// </summary>
+    internal static async Task<bool> RecordAsync(HttpContext context, IOpenIddictTokenManager tokens, Func<Task<Found?>> find, bool approved)
+    {
         Found request;
 
         // A poll of the client writes to a pending entry too, so a lost race is retried while the request stays open.
         for (var attempt = 0; ; attempt++)
         {
-            var found = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+            var found = await find().ConfigureAwait(false);
             if (found is not { } candidate || !candidate.Open)
             {
                 await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-                return;
+                return false;
             }
 
             var descriptor = await DecisionAsync(context, tokens, candidate.Token, approved).ConfigureAwait(false);
@@ -134,21 +153,21 @@ internal static partial class ApprovalPage
             catch (OpenIddictExceptions.ConcurrencyException)
             {
                 // Out of attempts: only a request that is no longer open is closed; an open one can be tried again.
-                var latest = await FindAsync(context, tokens, form[TokenField].ToString()).ConfigureAwait(false);
+                var latest = await find().ConfigureAwait(false);
                 if (latest is not { Open: true })
                 {
                     await SignInHtml.ApprovalClosedAsync(context).ConfigureAwait(false);
-                    return;
+                    return false;
                 }
 
                 await BusyAsync(context).ConfigureAwait(false);
-                return;
+                return false;
             }
         }
 
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MagicLink.SignIn");
         Decided(logger, request.Id, approved ? ApprovedStatus : DeniedStatus);
-        await SignInHtml.ApprovalDecidedAsync(context, approved).ConfigureAwait(false);
+        return true;
     }
 
     /// <summary>The entry of <paramref name="token"/> as the decision leaves it: its status, and when it was decided.</summary>
@@ -192,13 +211,21 @@ internal static partial class ApprovalPage
             return null;
         }
 
+        return await DescribeAsync(context, tokens, token, id).ConfigureAwait(false);
+    }
+
+    /// <summary>What a page shows of the request in <paramref name="token"/>, and whether it can still be decided.</summary>
+    internal static async Task<Found> DescribeAsync(HttpContext context, IOpenIddictTokenManager tokens, object token, string id)
+    {
+        var properties = await tokens.GetPropertiesAsync(token, context.RequestAborted).ConfigureAwait(false);
         var status = await tokens.GetStatusAsync(token, context.RequestAborted).ConfigureAwait(false);
         var expiration = await tokens.GetExpirationDateAsync(token, context.RequestAborted).ConfigureAwait(false);
         var now = context.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
-        var open = string.Equals(status, CibaEndpoint.PendingStatus, StringComparison.Ordinal) && expiration is { } expires && expires > now;
+        var expires = expiration ?? DateTimeOffset.MinValue;
+        var open = string.Equals(status, CibaEndpoint.PendingStatus, StringComparison.Ordinal) && expires > now;
         TryGet(properties, ClientNameProperty, out var clientName);
         TryGet(properties, CibaEndpoint.BindingMessageProperty, out var bindingMessage);
-        return new Found(token, id, open, clientName ?? string.Empty, bindingMessage ?? string.Empty);
+        return new Found(token, id, open, clientName ?? string.Empty, bindingMessage ?? string.Empty, expires);
     }
 
     private static bool TryGet(ImmutableDictionary<string, JsonElement> properties, string name, out string value)
@@ -219,5 +246,5 @@ internal static partial class ApprovalPage
     [LoggerMessage(Level = LogLevel.Information, Message = "Approval request {RequestId} was decided: {Decision}.")]
     private static partial void Decided(ILogger logger, string requestId, string decision);
 
-    private readonly record struct Found(object Token, string Id, bool Open, string ClientName, string BindingMessage);
+    internal readonly record struct Found(object Token, string Id, bool Open, string ClientName, string BindingMessage, DateTimeOffset ExpiresAt);
 }

@@ -209,8 +209,8 @@ MagicLink__Clients__2__Ciba=true
 * **`DeviceFlow`** set to `true` lets the client sign in with the device flow: the person types a user code in a
   browser.
 * **`Ciba`** set to `true` lets the client ask a person to approve an action with CIBA: the person decides from
-  an email. It needs a `ClientSecret`, since CIBA is for confidential clients; without one the start stops and names
-  the setting.
+  an email, or on the `/approvals` page after signing in. It needs a `ClientSecret`, since CIBA is for confidential
+  clients; without one the start stops and names the setting.
 * A client needs redirect URIs, the device flow, CIBA, or a combination.
 * **`ClientSecret`** makes the client confidential, such as a web app with a server side. Without it the client is
   public, such as a CLI, and proves itself with PKCE.
