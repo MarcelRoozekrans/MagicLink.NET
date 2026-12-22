@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.10](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.9...v0.2.10) (2026-12-22)
+
+
+### Features
+
+* Issue tokens for an approved request through the CIBA grant ([#186](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/186)) ([01b1f0b](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/01b1f0bebe855b6f188c207203bd8c31ee8286d7))
+
 ## [0.2.9](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.8...v0.2.9) (2026-12-21)
 
 
