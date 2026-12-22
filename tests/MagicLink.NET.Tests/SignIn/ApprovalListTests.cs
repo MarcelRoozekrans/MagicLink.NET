@@ -29,6 +29,29 @@ public sealed partial class ApprovalListTests(SignInHosts hosts) : IClassFixture
         Assert.DoesNotContain(theirs.Message.BindingMessage, html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_client_with_a_display_name_is_listed_by_it()
+    {
+        await using (var scope = hosts.MagicLinkServices.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+            await manager.CreateAsync(new OpenIddictApplicationDescriptor
+            {
+                ClientId = "named-list-ciba",
+                ClientSecret = SignInHosts.CibaSecret,
+                ClientType = OpenIddictConstants.ClientTypes.Confidential,
+                DisplayName = "Bank App",
+                Permissions = { OpenIddictConstants.Permissions.Endpoints.Token, MagicLinkCiba.Permission },
+            }, Cancel);
+        }
+
+        var (_, message) = await StartAsync(SignInHosts.Person, clientId: "named-list-ciba");
+        var item = Item(await ListAsync(await SignedInAsync()), message.BindingMessage);
+
+        Assert.Contains("Bank App asks you to approve this", item, StringComparison.Ordinal);
+        Assert.DoesNotContain("named-list-ciba", item, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("approve", "approved")]
     [InlineData("deny", "denied")]
@@ -201,14 +224,14 @@ public sealed partial class ApprovalListTests(SignInHosts hosts) : IClassFixture
             }),
         });
 
-    private async Task<(string AuthReqId, ApprovalMessage Message)> StartAsync(string person)
+    private async Task<(string AuthReqId, ApprovalMessage Message)> StartAsync(string person, string clientId = SignInHosts.CibaClientId)
     {
         var text = "Pay " + Guid.NewGuid().ToString("N");
         using var response = await hosts.NewBrowser().SendAsync(new HttpRequestMessage(HttpMethod.Post, new Uri(SignInHosts.MagicLink, "/connect/ciba"))
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["client_id"] = SignInHosts.CibaClientId,
+                ["client_id"] = clientId,
                 ["client_secret"] = SignInHosts.CibaSecret,
                 ["scope"] = "openid",
                 ["login_hint"] = person,
