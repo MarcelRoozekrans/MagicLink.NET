@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.11](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.10...v0.2.11) (2026-12-22)
+
+
+### Features
+
+* Allow CIBA per client in the container, with a flow test under Native AOT ([#190](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/190)) ([ad725dc](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/ad725dce77897fbde083afc1fa15ad44bf514057))
+* List and decide open approval requests after sign-in ([#193](https://github.com/MarcelRoozekrans/MagicLink.NET/issues/193)) ([b49bc0c](https://github.com/MarcelRoozekrans/MagicLink.NET/commit/b49bc0c03701e01045e10c5922bf6e2055e9bee3))
+
 ## [0.2.10](https://github.com/MarcelRoozekrans/MagicLink.NET/compare/v0.2.9...v0.2.10) (2026-12-22)
 
 
